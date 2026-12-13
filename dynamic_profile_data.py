@@ -67,15 +67,6 @@ DYNAMIC_EDITORS = [
         "min": -1,
         "max": 2000,
         "prec": 2
-      },
-      {
-        "uom": "25",
-        "subset": "0,98,99",
-        "names": {
-          "0": "No Support",
-          "98": "No Support",
-          "99": "Unknown"
-        }
       }
     ]
   },
@@ -87,15 +78,6 @@ DYNAMIC_EDITORS = [
         "min": -1,
         "max": 2000,
         "prec": 2
-      },
-      {
-        "uom": "25",
-        "subset": "0,98,99",
-        "names": {
-          "0": "No Support",
-          "98": "No Support",
-          "99": "Unknown"
-        }
       }
     ]
   },
@@ -107,16 +89,6 @@ DYNAMIC_EDITORS = [
         "min": 0,
         "max": 1000,
         "prec": 0
-      },
-      {
-        "uom": "25",
-        "subset": "0,97,99",
-        "names": {
-          "99": "Unknown",
-          "98": "Updating (may take up to 1 hour)",
-          "0": "Normal",
-          "97": "Alert"
-        }
       }
     ]
   },
@@ -161,16 +133,6 @@ DYNAMIC_EDITORS = [
         "min": -40,
         "max": 105,
         "prec": 1
-      },
-      {
-        "uom": "25",
-        "subset": "98,99",
-        "names": {
-          "99": "Unknown",
-          "98": "Updating (may take up to 1 hour)",
-          "0": "Normal",
-          "97": "Alert"
-        }
       }
     ]
   },
@@ -193,16 +155,6 @@ DYNAMIC_EDITORS = [
         "min": -40,
         "max": 221,
         "prec": 1
-      },
-      {
-        "uom": "25",
-        "subset": "98,99",
-        "names": {
-          "99": "Unknown",
-          "98": "Updating (may take up to 1 hour)",
-          "0": "Normal",
-          "97": "Alert"
-        }
       }
     ]
   },
@@ -225,15 +177,6 @@ DYNAMIC_EDITORS = [
         "min": 0,
         "max": 100,
         "prec": 1
-      },
-      {
-        "uom": "25",
-        "subset": "0,98,99",
-        "names": {
-          "0": "No Support",
-          "98": "No Support",
-          "99": "Unknown"
-        }
       }
     ]
   },
@@ -1090,15 +1033,6 @@ DYNAMIC_EDITORS = [
         "uom": "19",
         "min": 0,
         "max": 24
-      },
-      {
-        "uom": "25",
-        "subset": "98,99",
-        "names": {
-          "98": "Not used",
-          "99": "Unknown",
-          "0": "Normal"
-        }
       }
     ]
   },
@@ -1109,15 +1043,6 @@ DYNAMIC_EDITORS = [
         "uom": "44",
         "min": 0,
         "max": 59
-      },
-      {
-        "uom": "25",
-        "subset": "98,99",
-        "names": {
-          "98": "Not used",
-          "99": "Unknown",
-          "0": "Normal"
-        }
       }
     ]
   },
@@ -1128,15 +1053,6 @@ DYNAMIC_EDITORS = [
         "uom": "57",
         "min": 0,
         "max": 59
-      },
-      {
-        "uom": "25",
-        "subset": "0,99",
-        "names": {
-          "98": "Not used",
-          "99": "Unknown",
-          "0": "Normal"
-        }
       }
     ]
   },
@@ -1147,15 +1063,6 @@ DYNAMIC_EDITORS = [
         "uom": "19",
         "min": 0,
         "max": 24
-      },
-      {
-        "uom": "25",
-        "subset": "98",
-        "names": {
-          "98": "Not used",
-          "99": "Unknown",
-          "0": "Normal"
-        }
       }
     ]
   },
@@ -1166,15 +1073,6 @@ DYNAMIC_EDITORS = [
         "uom": "44",
         "min": 0,
         "max": 59
-      },
-      {
-        "uom": "25",
-        "subset": "98",
-        "names": {
-          "98": "Not used",
-          "99": "Unknown",
-          "0": "Normal"
-        }
       }
     ]
   },
@@ -1185,15 +1083,6 @@ DYNAMIC_EDITORS = [
         "uom": "57",
         "min": 0,
         "max": 59
-      },
-      {
-        "uom": "25",
-        "subset": "0",
-        "names": {
-          "98": "Not used",
-          "99": "Unknown",
-          "0": "Normal"
-        }
       }
     ]
   },
@@ -1341,18 +1230,9 @@ DYNAMIC_EDITORS = [
     "ranges": [
       {
         "uom": "151",
-        "min": 1737400000,
+        "min": 0,
         "max": 9999999999,
         "prec": 0
-      },
-      {
-        "uom": "25",
-        "subset": "0,99",
-        "names": {
-          "0": "Unknown",
-          "99": "Unknown/Not reported",
-          "98": "Updating (may take up to 1 hour)"
-        }
       }
     ]
   },
@@ -1377,24 +1257,6 @@ DYNAMIC_EDITORS = [
         "min": 0,
         "max": 100,
         "prec": 0
-      },
-      {
-        "uom": "6",
-        "min": 0,
-        "max": 100,
-        "prec": 0
-      },
-      {
-        "uom": "8",
-        "min": 0,
-        "max": 10,
-        "prec": 1
-      },
-      {
-        "uom": "35",
-        "min": 0,
-        "max": 400,
-        "prec": 0
       }
     ]
   },
@@ -1404,35 +1266,8 @@ DYNAMIC_EDITORS = [
       {
         "uom": "69",
         "min": 0,
-        "max": 10000,
+        "max": 10000000,
         "prec": 1
-      },
-      {
-        "uom": "6",
-        "min": 0,
-        "max": 10000,
-        "prec": 1
-      },
-      {
-        "uom": "8",
-        "min": 0,
-        "max": 10000,
-        "prec": 2
-      },
-      {
-        "uom": "35",
-        "min": 0,
-        "max": 100000,
-        "prec": 1
-      },
-      {
-        "uom": "25",
-        "subset": "0,99",
-        "names": {
-          "0": "Unknown",
-          "99": "Unknown/Not reported",
-          "98": "Updating (may take up to 1 hour)"
-        }
       }
     ]
   },
@@ -1485,15 +1320,6 @@ DYNAMIC_EDITORS = [
         "uom": "44",
         "min": 0,
         "max": 1440
-      },
-      {
-        "uom": "25",
-        "subset": "0,99",
-        "names": {
-          "0": "Unknown",
-          "99": "Unknown/Not reported",
-          "98": "Updating (may take up to 1 hour)"
-        }
       }
     ]
   },
@@ -1514,15 +1340,6 @@ DYNAMIC_EDITORS = [
         "uom": "70",
         "min": 0,
         "max": 1440
-      },
-      {
-        "uom": "25",
-        "subset": "0,99",
-        "names": {
-          "0": "Unknown",
-          "99": "Unknown/Not reported",
-          "98": "Updating (may take up to 1 hour)"
-        }
       }
     ]
   },
@@ -1534,15 +1351,6 @@ DYNAMIC_EDITORS = [
         "min": 0,
         "max": 20,
         "prec": 1
-      },
-      {
-        "uom": "25",
-        "subset": "0,99",
-        "names": {
-          "0": "Unknown",
-          "99": "Unknown/Not reported",
-          "98": "Updating (may take up to 1 hour)"
-        }
       }
     ]
   },
@@ -1591,23 +1399,9 @@ DYNAMIC_EDITORS = [
         "max": 1440
       },
       {
-        "uom": "35",
-        "min": 0,
-        "max": 2000
-      },
-      {
         "uom": "69",
         "min": 0,
         "max": 600
-      },
-      {
-        "uom": "25",
-        "subset": "0,99",
-        "names": {
-          "0": "Unknown",
-          "99": "Unknown/Not reported",
-          "98": "Updating (may take up to 1 hour)"
-        }
       }
     ]
   },
@@ -1846,15 +1640,6 @@ DYNAMIC_EDITORS = [
         "min": 0,
         "max": 100,
         "prec": 1
-      },
-      {
-        "uom": "25",
-        "subset": "98,99",
-        "names": {
-          "0": "Unknown",
-          "99": "Unknown/Not reported",
-          "98": "Updating (may take up to 1 hour)"
-        }
       }
     ]
   },
@@ -2028,10 +1813,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "Heart Beat On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Heart Beat Off"
         }
       ],
       "accepts": []
@@ -4290,16 +4077,20 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "Switch On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Switch Off"
         },
         {
-          "id": "DFON"
+          "id": "DFON",
+          "name": "Switch Fast On"
         },
         {
-          "id": "DFOF"
+          "id": "DFOF",
+          "name": "Switch Fast Off"
         }
       ],
       "accepts": [
@@ -4437,16 +4228,20 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "Switch On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Switch Off"
         },
         {
-          "id": "DFON"
+          "id": "DFON",
+          "name": "Switch Fast On"
         },
         {
-          "id": "DFOF"
+          "id": "DFOF",
+          "name": "Switch Fast Off"
         }
       ],
       "accepts": [
@@ -4569,16 +4364,20 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "Switch On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Switch Off"
         },
         {
-          "id": "DFON"
+          "id": "DFON",
+          "name": "Switch Fast On"
         },
         {
-          "id": "DFOF"
+          "id": "DFOF",
+          "name": "Switch Fast Off"
         }
       ],
       "accepts": [
@@ -4756,25 +4555,32 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         },
         {
-          "id": "DFON"
+          "id": "DFON",
+          "name": "Fast On"
         },
         {
-          "id": "DFOF"
+          "id": "DFOF",
+          "name": "Fast Off"
         },
         {
-          "id": "FDUP"
+          "id": "FDUP",
+          "name": "Fade Up"
         },
         {
-          "id": "FDDOWN"
+          "id": "FDDOWN",
+          "name": "Fade Down"
         },
         {
-          "id": "FDSTOP"
+          "id": "FDSTOP",
+          "name": "Fade Stop"
         }
       ],
       "accepts": [
@@ -4784,31 +4590,31 @@ DYNAMIC_NODEDEFS = [
         },
         {
           "id": "DON",
-          "name": "DON"
+          "name": "On"
         },
         {
           "id": "DOF",
-          "name": "DOF"
+          "name": "Off"
         },
         {
           "id": "DFON",
-          "name": "DFON"
+          "name": "Fast On"
         },
         {
           "id": "DFOF",
-          "name": "DFOF"
+          "name": "Fast Off"
         },
         {
           "id": "FDUP",
-          "name": "FDUP"
+          "name": "Fade Up"
         },
         {
           "id": "FDDOWN",
-          "name": "FDDOWN"
+          "name": "Fade Down"
         },
         {
           "id": "FDSTOP",
-          "name": "FDSTOP"
+          "name": "Fade Stop"
         },
         {
           "id": "DIMLVL",
@@ -4952,10 +4758,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "Switch On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Switch Off"
         }
       ],
       "accepts": [
@@ -5079,10 +4887,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "Switch On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Switch Off"
         }
       ],
       "accepts": [
@@ -5261,10 +5071,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "Switch On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Switch Off"
         }
       ],
       "accepts": [
@@ -5338,10 +5150,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "Enabled"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Disabled"
         }
       ],
       "accepts": [
@@ -5424,10 +5238,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -5621,10 +5437,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -5835,10 +5653,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -6041,10 +5861,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -6142,10 +5964,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -6199,10 +6023,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -6321,10 +6147,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -6483,10 +6311,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -6645,10 +6475,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -6807,10 +6639,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -6950,10 +6784,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -7058,10 +6894,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -7238,10 +7076,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -7386,10 +7226,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -7534,10 +7376,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -7682,10 +7526,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -7830,10 +7676,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -7978,10 +7826,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -8056,10 +7906,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "Open"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Closed"
         }
       ],
       "accepts": [
@@ -8114,10 +7966,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "Open"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Close"
         }
       ],
       "accepts": [
@@ -8251,10 +8105,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "Motion"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "No Motion"
         }
       ],
       "accepts": [
@@ -8329,10 +8185,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "Motion"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "No Motion"
         }
       ],
       "accepts": [
@@ -8447,10 +8305,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "Water Alert Detected"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Normal"
         }
       ],
       "accepts": [
@@ -8576,10 +8436,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "Water Alert Detected"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Normal"
         }
       ],
       "accepts": [
@@ -8690,10 +8552,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "Alert Detected"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Normal"
         }
       ],
       "accepts": [
@@ -8793,10 +8657,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "Alert Detected"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Normal"
         }
       ],
       "accepts": [
@@ -8871,10 +8737,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "Vibration Detected"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Normal"
         }
       ],
       "accepts": [
@@ -8949,10 +8817,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "Vibration Detected"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Normal"
         }
       ],
       "accepts": [
@@ -9240,10 +9110,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -9321,10 +9193,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -9446,7 +9320,8 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         }
       ],
       "accepts": [
@@ -9520,10 +9395,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -9613,10 +9490,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -9696,10 +9575,12 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         }
       ],
       "accepts": [
@@ -9844,16 +9725,20 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         },
         {
-          "id": "DFON"
+          "id": "DFON",
+          "name": "Fast On"
         },
         {
-          "id": "DFOF"
+          "id": "DFOF",
+          "name": "Fast Off"
         }
       ],
       "accepts": [
@@ -9915,16 +9800,20 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         },
         {
-          "id": "DFON"
+          "id": "DFON",
+          "name": "Fast On"
         },
         {
-          "id": "DFOF"
+          "id": "DFOF",
+          "name": "Fast Off"
         }
       ],
       "accepts": [
@@ -9981,16 +9870,20 @@ DYNAMIC_NODEDEFS = [
     "cmds": {
       "sends": [
         {
-          "id": "DON"
+          "id": "DON",
+          "name": "On"
         },
         {
-          "id": "DOF"
+          "id": "DOF",
+          "name": "Off"
         },
         {
-          "id": "DFON"
+          "id": "DFON",
+          "name": "Fast On"
         },
         {
-          "id": "DFOF"
+          "id": "DFOF",
+          "name": "Fast Off"
         }
       ],
       "accepts": [
@@ -10054,7 +9947,7 @@ DYNAMIC_NODEDEFS = [
       },
       {
         "id": "CLISMD",
-        "editor": "CELSIUS",
+        "editor": "ICLISMDDEG",
         "name": "Schedule Mode"
       },
       {

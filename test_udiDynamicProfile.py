@@ -121,11 +121,47 @@ class TestDynamicProfileGeneration(unittest.TestCase):
                 if 'prec' in r:
                     self.assertIsInstance(r['prec'], int, f"{ed['id']} prec must be int, got {type(r['prec'])}")
 
-    def test_sends_commands_have_no_name_attribute(self):
-        """Commands under 'sends' must not contain 'name' attribute in dynamic profile."""
-        for nd in udiDynamicProfile.get_dynamic_profile_nodedefs(include_variants=True):
+    def test_sends_commands_have_valid_names(self):
+        """Commands under 'sends' must include a non-empty 'name' attribute in dynamic profile."""
+        expected_sensor_sends = {
+            'YOMOTIONSENS': {'DON': 'Motion', 'DOF': 'No Motion'},
+            'YOMOTIONSENSF': {'DON': 'Motion', 'DOF': 'No Motion'},
+            'YODOORSENS': {'DON': 'Open', 'DOF': 'Closed'},
+            'YOLEAKSENS': {'DON': 'Water Alert Detected', 'DOF': 'Normal'},
+            'YOLEAKSENSF': {'DON': 'Water Alert Detected', 'DOF': 'Normal'},
+            'YOVIBRASENS': {'DON': 'Vibration Detected', 'DOF': 'Normal'},
+            'YOVIBRASENSF': {'DON': 'Vibration Detected', 'DOF': 'Normal'},
+            'YOCOSMOKESENS': {'DON': 'Alert Detected', 'DOF': 'Normal'},
+            'YOCOSMOKESENSF': {'DON': 'Alert Detected', 'DOF': 'Normal'},
+            'SETUP': {'DON': 'Heart Beat On', 'DOF': 'Heart Beat Off'},
+        }
+
+        dynamic_nds = udiDynamicProfile.get_dynamic_profile_nodedefs(include_variants=True)
+        by_id = {nd['id']: nd for nd in dynamic_nds}
+        for nd in dynamic_nds:
             for cmd in nd.get('cmds', {}).get('sends', []):
-                self.assertNotIn('name', cmd, f"Nodedef '{nd['id']}' send command '{cmd['id']}' has 'name'")
+                self.assertIn('name', cmd, f"Nodedef '{nd['id']}' send command '{cmd['id']}' missing 'name'")
+                self.assertIsInstance(cmd['name'], str)
+                self.assertTrue(len(cmd['name']) > 0, f"Nodedef '{nd['id']}' send command '{cmd['id']}' has empty 'name'")
+
+        for nid, expected_map in expected_sensor_sends.items():
+            self.assertIn(nid, by_id)
+            actual_map = {c['id']: c['name'] for c in by_id[nid].get('cmds', {}).get('sends', [])}
+            self.assertEqual(actual_map, expected_map, f"Nodedef '{nid}' sends mismatch")
+
+        # Also verify XML parsing path produces identical sends names
+        orig_dynamic = udiDynamicProfile.DYNAMIC_NODEDEFS
+        orig_cache = udiDynamicProfile._raw_nodedefs_cache
+        try:
+            udiDynamicProfile.DYNAMIC_NODEDEFS = None
+            udiDynamicProfile._raw_nodedefs_cache = None
+            xml_nds = {nd['id']: nd for nd in udiDynamicProfile.get_dynamic_profile_nodedefs(include_variants=True)}
+            for nid, expected_map in expected_sensor_sends.items():
+                actual_map = {c['id']: c['name'] for c in xml_nds[nid].get('cmds', {}).get('sends', [])}
+                self.assertEqual(actual_map, expected_map, f"XML-parsed '{nid}' sends mismatch")
+        finally:
+            udiDynamicProfile.DYNAMIC_NODEDEFS = orig_dynamic
+            udiDynamicProfile._raw_nodedefs_cache = orig_cache
 
     def test_server_json_manifest_valid(self):
         """server.json must be a valid manifest with profile_version."""
