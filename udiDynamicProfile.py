@@ -40,6 +40,16 @@ DRIVER_FALLBACK_LABELS = {
     'GV13': 'High Humidity Alarm Limit',
 }
 
+STANDARD_CMD_NAMES = {
+    'DON': 'On',
+    'DOF': 'Off',
+    'DFON': 'Fast On',
+    'DFOF': 'Fast Off',
+    'FDUP': 'Fade Up',
+    'FDDOWN': 'Fade Down',
+    'FDSTOP': 'Fade Stop',
+}
+
 # Mapping of unit-specific variant nodeDef IDs to unified base nodeDef IDs
 VARIANT_TO_BASE_NODEDEF = {
     'YOCOSMOKESENSF': 'YOCOSMOKESENS',
@@ -252,14 +262,15 @@ def _get_raw_profile_nodedefs():
                 if sends_elem is not None:
                     for cmd in sends_elem.findall('.//cmd'):
                         cid = cmd.get('id')
-                        sends.append({'id': cid})
+                        cname = cmd_names.get((nls, cid)) or STANDARD_CMD_NAMES.get(cid, cid)
+                        sends.append({'id': cid, 'name': cname})
 
                 accepts = []
                 accepts_elem = nd.find('.//accepts')
                 if accepts_elem is not None:
                     for cmd in accepts_elem.findall('.//cmd'):
                         cid = cmd.get('id')
-                        cname = cmd_names.get((nls, cid), cid)
+                        cname = cmd_names.get((nls, cid)) or STANDARD_CMD_NAMES.get(cid, cid)
                         cmd_dict = {'id': cid, 'name': cname}
                         params = []
                         for p in cmd.findall('.//p'):
@@ -570,6 +581,14 @@ def get_dynamic_profile_nodedefs(include_variants=False, active_ids=None):
     for nd in raw_nodedefs:
         nd_copy = dict(nd)
         cmds = dict(nd_copy.get('cmds', {}))
+        sends = []
+        for cmd in cmds.get('sends', []):
+            cmd_copy = dict(cmd)
+            if not cmd_copy.get('name'):
+                cid = cmd_copy.get('id', '')
+                cmd_copy['name'] = STANDARD_CMD_NAMES.get(cid, cid)
+            sends.append(cmd_copy)
+        cmds['sends'] = sends
         accepts = []
         for cmd in cmds.get('accepts', []):
             cmd_copy = dict(cmd)
