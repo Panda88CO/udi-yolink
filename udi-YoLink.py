@@ -24,6 +24,7 @@ except ImportError:
     logging.basicConfig(level=logging.DEBUG)
 
 from udiCommonLib import version
+from udiYolinkLib import save_all_node_states
 
 
 def _summarize_devices_for_log(device_list):
@@ -254,6 +255,7 @@ class YoLinkSetup (udi_interface.Node):
             else:
                 logging.debug('Stop: skipping ST driver update before node is ready')
             self.saveNodeNames()
+            save_all_node_states(self.poly)
 
             if self.yoAccess and hasattr(self.yoAccess, 'shut_down'):
                 self.yoAccess.shut_down()
@@ -266,6 +268,10 @@ class YoLinkSetup (udi_interface.Node):
                 self.saveNodeNames()
             except Exception as save_err:
                 logging.debug(f'Stop saveNodeNames failed: {save_err}')
+            try:
+                save_all_node_states(self.poly)
+            except Exception as state_err:
+                logging.debug(f'Stop save_all_node_states failed: {state_err}')
             if self.yoAccess and hasattr(self.yoAccess, 'shut_down'):
                 self.yoAccess.shut_down()
             self.poly.stop()

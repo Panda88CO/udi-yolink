@@ -6,6 +6,7 @@ and ghost-trigger protection / press-event deduplication for dual switch models 
 """
 
 import sys
+import tempfile
 import unittest
 from unittest.mock import MagicMock, patch, call
 
@@ -44,6 +45,12 @@ class TestUdiYoSwitchBase(unittest.TestCase):
     """Base setup helper for udiYoSwitch test cases."""
 
     def create_switch_node(self, model_name='YS5708-EC', dev_type='Switch', name='TestSwitch', address='test_addr'):
+        tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tmpdir.cleanup)
+        state_patch = patch('udiNodeState.STATE_DIR', tmpdir.name)
+        state_patch.start()
+        self.addCleanup(state_patch.stop)
+
         poly = MagicMock()
         poly.getValidAddress.side_effect = lambda a: str(a)[:14]
         poly.getValidName.side_effect = lambda n: str(n)

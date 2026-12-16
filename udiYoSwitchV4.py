@@ -25,8 +25,48 @@ from udiYoSmartRemoterV4 import udiRemoteKey
 from udiYoSchedule import udiYoSchedule
 
 class udiYoSwitch(udi_interface.Node):
-    from udiYolinkLib import my_setDriver, start_done, configDoneHandler,  prep_schedule, state2ISY, bool2ISY, activate_schedule, update_schedule_data, node_queue, wait_for_node_done, mask2key, checkNameSync, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online
+    from udiYolinkLib import (
+        my_setDriver, start_done, configDoneHandler, prep_schedule,
+        state2ISY, bool2ISY, activate_schedule, update_schedule_data,
+        node_queue, wait_for_node_done, mask2key, checkNameSync,
+        apply_profile_driver_names, set_offline_notice, clear_offline_notice,
+        wait_for_device_online, load_node_state, save_node_state,
+        get_node_retain_mode, restore_node_drivers,
+    )
     id = 'YOSWITCH'
+
+    _SWITCH_DRIVER_MAP = {
+        'ST': {
+            'section': 'state',
+            'key': 'power',
+            'uom': 25,
+            'transform': lambda v: 'on' if int(v) == 1 else ('off' if int(v) == 0 else None),
+        },
+        'GV0': {
+            'section': 'state',
+            'key': 'power',
+            'uom': 25,
+            'transform': lambda v: 'on' if int(v) == 1 else ('off' if int(v) == 0 else None),
+        },
+        'GV1': {
+            'section': 'params',
+            'key': 'on_delay',
+            'uom': 57,
+            'transform': lambda v: max(0, int(round(float(v) / 60.0))),
+        },
+        'GV2': {
+            'section': 'params',
+            'key': 'off_delay',
+            'uom': 57,
+            'transform': lambda v: max(0, int(round(float(v) / 60.0))),
+        },
+        'GV9': {
+            'section': 'params',
+            'key': 'led_status',
+            'uom': 25,
+            'transform': lambda v: int(v) if int(v) in (0, 1) else None,
+        },
+    }
 
     drivers = [
             {'driver': 'ST', 'value': 99, 'uom': 25, 'name': 'Switch State'},        
@@ -68,6 +108,11 @@ class udiYoSwitch(udi_interface.Node):
         self.timer_expires = 0
         self.onDelay = 0
         self.offDelay = 0
+        self._led_state = None
+        self._retained_state = {}
+        self._was_offline = False
+        self._last_active_restore_ts = 0.0
+        self._restoring_state = False
         self.scheduleSupport = True
         self.schedule_selected = 0
         self.keys = {}
@@ -104,6 +149,7 @@ class udiYoSwitch(udi_interface.Node):
         self.poly.addNode(self, conn_status = None, rename = True)
         self.wait_for_node_done()
         self.node = self.poly.getNode(address)
+        self._load_and_restore_retained_state()
         self.adr_list = []
         self.adr_list.append(address)
         self.node_ready = True
@@ -132,11 +178,14 @@ class udiYoSwitch(udi_interface.Node):
             if self.model not in ['YS5706', 'YS5716']:
                 self.yoSwitch.get_attributes()
             self.yoSwitch.delayTimerCallback(self.updateDelayCountdown, self.timer_update)
+            self._apply_retained_state(reason='startup')
         else:
             logging.warning(f'Device {self.name} is offline at start')
+            self._was_offline = True
             self.set_offline_notice()
             self.my_setDriver('GV30', 0)
-            self.my_setDriver('ST', 0)
+            if not self._has_retained_power_state():
+                self.my_setDriver('ST', 0)
             self.my_setDriver('GV20', 2)
         time.sleep(1)
         for key in range(0, self.nbr_keys):
@@ -179,12 +228,144 @@ class udiYoSwitch(udi_interface.Node):
 
     def stop (self):
         logging.info('Stop udiYoSwitch')
+        self.persist_state(force=True)
         self.my_setDriver('GV30', 0)
         switch = self.yoSwitch
         if switch is not None:
             switch.shut_down()
         #if self.node:
         #    self.poly.delNode(self.node.address)
+
+    def _normalize_led_state(self, led_raw):
+        if isinstance(led_raw, str):
+            val_l = led_raw.strip().lower()
+            if val_l == 'on':
+                return 1
+            if val_l == 'off':
+                return 0
+        elif isinstance(led_raw, bool):
+            return 1 if led_raw else 0
+        elif isinstance(led_raw, int) and led_raw in (0, 1):
+            return led_raw
+        return None
+
+    def _has_retained_power_state(self):
+        if self.get_node_retain_mode() == 'off':
+            return False
+        state = self._retained_state.get('state', {}) if isinstance(self._retained_state, dict) else {}
+        return state.get('power') in ('on', 'off')
+
+    def _load_and_restore_retained_state(self):
+        record = self.load_node_state(driver_map=self._SWITCH_DRIVER_MAP)
+        self._retained_state = record if isinstance(record, dict) else {}
+        if self.get_node_retain_mode() == 'off':
+            return
+
+        params = self._retained_state.get('params', {})
+        if isinstance(params.get('on_delay'), int) and params['on_delay'] >= 0:
+            self.onDelay = params['on_delay']
+        if isinstance(params.get('off_delay'), int) and params['off_delay'] >= 0:
+            self.offDelay = params['off_delay']
+        if isinstance(params.get('led_status'), int) and params['led_status'] in (0, 1):
+            self._led_state = params['led_status']
+
+        state = self._retained_state.get('state', {})
+        if state.get('power') in ('on', 'off'):
+            # Keep _last_reported_state unset so first live packet still sets baseline cleanly.
+            self.last_state = state['power']
+
+        self.restore_node_drivers(self._retained_state, allowed_drivers=('ST', 'GV0', 'GV1', 'GV2', 'GV9'))
+
+    def persist_state(self, power=None, on_delay=None, off_delay=None, led_status=None, force=False):
+        if self.get_node_retain_mode() == 'off':
+            return False
+
+        norm_power = self._normalize_binary_state(power) if power is not None else self._normalize_binary_state(self.last_state)
+        on_delay_val = on_delay if isinstance(on_delay, int) and on_delay >= 0 else (self.onDelay if isinstance(self.onDelay, int) and self.onDelay >= 0 else None)
+        off_delay_val = off_delay if isinstance(off_delay, int) and off_delay >= 0 else (self.offDelay if isinstance(self.offDelay, int) and self.offDelay >= 0 else None)
+        led_val = led_status if isinstance(led_status, int) and led_status in (0, 1) else (self._led_state if isinstance(self._led_state, int) and self._led_state in (0, 1) else None)
+
+        state_payload = {}
+        params_payload = {}
+        drivers_payload = {}
+
+        if norm_power in ('on', 'off'):
+            state_payload['power'] = norm_power
+            st_val = 1 if norm_power == 'on' else 0
+            drivers_payload['ST'] = {'value': st_val, 'uom': 25}
+            drivers_payload['GV0'] = {'value': st_val, 'uom': 25}
+
+        if on_delay_val is not None:
+            params_payload['on_delay'] = on_delay_val
+            drivers_payload['GV1'] = {'value': on_delay_val * 60, 'uom': 57}
+
+        if off_delay_val is not None:
+            params_payload['off_delay'] = off_delay_val
+            drivers_payload['GV2'] = {'value': off_delay_val * 60, 'uom': 57}
+
+        if led_val is not None:
+            params_payload['led_status'] = led_val
+            drivers_payload['GV9'] = {'value': led_val, 'uom': 25}
+
+        saved = self.save_node_state(
+            state=state_payload,
+            params=params_payload,
+            drivers=drivers_payload,
+            merge=True,
+            force=force,
+        )
+        cached = getattr(self, '_retained_state_record', None)
+        if isinstance(cached, dict):
+            self._retained_state = cached
+        return saved
+
+    def _apply_retained_state(self, reason='startup'):
+        mode = self.get_node_retain_mode()
+        if mode not in ('params', 'state', 'all'):
+            return False
+        if reason in ('reconnect', 'power_restore') and (time.time() - self._last_active_restore_ts) < 30.0:
+            return False
+
+        switch = self._get_switch('_apply_retained_state')
+        if switch is None or not switch.check_system_online():
+            return False
+
+        retained = self._retained_state if isinstance(self._retained_state, dict) else {}
+        params = retained.get('params', {})
+        state = retained.get('state', {})
+        reconciled = []
+
+        self._restoring_state = True
+        try:
+            if mode in ('params', 'all'):
+                target_led = params.get('led_status')
+                if isinstance(target_led, int) and target_led in (0, 1) and self.model not in ['YS5706', 'YS5716']:
+                    live_led = self._normalize_led_state(switch.get_data('status', 'led'))
+                    if live_led != target_led:
+                        switch.set_attributes({'led': {'status': 'on' if target_led == 1 else 'off'}})
+                        reconciled.append(f'led={target_led}')
+
+            if mode in ('state', 'all'):
+                target_power = state.get('power')
+                if target_power in ('on', 'off'):
+                    live_power = self._normalize_binary_state(switch.get_data('state'))
+                    if live_power != target_power:
+                        switch.setState('ON' if target_power == 'on' else 'OFF')
+                        reconciled.append(f'power={target_power}')
+
+            if reconciled:
+                self._last_active_restore_ts = time.time()
+                logging.info(
+                    'udiYoSwitch (%s) active restore (%s, mode=%s): %s',
+                    self.address,
+                    reason,
+                    mode,
+                    ', '.join(reconciled),
+                )
+        finally:
+            self._restoring_state = False
+
+        return bool(reconciled)
 
     def _get_switch(self, caller):
         if self.yoSwitch is None:
@@ -260,6 +441,55 @@ class udiYoSwitch(udi_interface.Node):
                 self.my_setDriver('TIME', unix_time, 151)
 
                 if switch.check_system_online():
+                    recovered_from_offline = self._was_offline
+                    reinit_event = (
+                        (isinstance(message_action, str) and message_action.lower() == 'setinitstate')
+                        or (getattr(switch, 'reinit_detected', False) is True)
+                    )
+                    if getattr(switch, 'reinit_detected', False) is True:
+                        switch.reinit_detected = False
+
+                    live_raw_power = self._normalize_binary_state(switch.get_data('state'))
+                    live_raw_led = self._normalize_led_state(switch.get_data('status', 'led'))
+                    is_report = (
+                        message_type == 'event'
+                        and isinstance(message_action, str)
+                        and message_action.lower() == 'report'
+                    )
+                    brief_power_blink = False
+                    if is_report and not recovered_from_offline and not reinit_event:
+                        mode = self.get_node_retain_mode()
+                        retained = self._retained_state if isinstance(self._retained_state, dict) else {}
+                        retained_power = retained.get('state', {}).get('power')
+                        retained_led = retained.get('params', {}).get('led_status')
+                        report_power_mismatch = (
+                            mode in ('state', 'all')
+                            and retained_power in ('on', 'off')
+                            and live_raw_power in ('on', 'off')
+                            and live_raw_power != retained_power
+                        )
+                        report_led_mismatch = (
+                            mode in ('params', 'all')
+                            and isinstance(retained_led, int)
+                            and retained_led in (0, 1)
+                            and self.model not in ['YS5706', 'YS5716']
+                            and live_raw_led in (0, 1)
+                            and live_raw_led != retained_led
+                        )
+                        brief_power_blink = report_power_mismatch or report_led_mismatch
+
+                    if recovered_from_offline:
+                        self._was_offline = False
+                        self._apply_retained_state(reason='reconnect')
+                    elif reinit_event or brief_power_blink:
+                        self._apply_retained_state(reason='power_restore')
+
+                    skip_persist = (
+                        self._restoring_state
+                        or recovered_from_offline
+                        or reinit_event
+                        or brief_power_blink
+                    )
                     self.my_setDriver('GV30', 1)                    
                     state = switch.get_data('state')
                     if not isinstance(state, str) and isinstance(self.last_state, str):
@@ -276,7 +506,10 @@ class udiYoSwitch(udi_interface.Node):
                     else:
                          self.my_setDriver('GV0', None, type=message_type)
                          self.my_setDriver('ST', None, type=message_type)
-                    self.last_state = state 
+                    if skip_persist and self._has_retained_power_state() and self.get_node_retain_mode() in ('state', 'all'):
+                        self.last_state = self._retained_state['state']['power']
+                    else:
+                        self.last_state = state 
 
                     if self.support_battery:
                         battery = switch.get_data('battery')
@@ -286,6 +519,7 @@ class udiYoSwitch(udi_interface.Node):
                             self.my_setDriver('BATLVL', int(round(battery)), type=message_type)
 
                     led_state = switch.get_data('status', 'led')
+                    led_val = self._normalize_led_state(led_state)
                     if isinstance(led_state, str):
                         if led_state.lower() == 'on':   
                             self.my_setDriver('GV9', 1, type=message_type)
@@ -293,6 +527,8 @@ class udiYoSwitch(udi_interface.Node):
                             self.my_setDriver('GV9', 0, type=message_type)
                     else:
                         self.my_setDriver('GV9', None, type=message_type)
+                    if led_val in (0, 1):
+                        self._led_state = led_val
 
                     if self.support_power:      
                         powerW = switch.get_data('power')                      
@@ -319,7 +555,12 @@ class udiYoSwitch(udi_interface.Node):
                     else:
                         self.my_setDriver('GV20', 0)
 
+                    live_power = self._normalize_binary_state(state)
+                    if not skip_persist and (live_power is not None or led_val is not None):
+                        self.persist_state(power=live_power, led_status=led_val)
+
                 else:
+                    self._was_offline = True
                     self.my_setDriver('GV30', 0)
 
                     self.my_setDriver('GV20', 2)
@@ -417,6 +658,8 @@ class udiYoSwitch(udi_interface.Node):
         if switch is None:
             return
         switch.setState('ON')
+        self.last_state = 'on'
+        self.persist_state(power='on')
         #self.my_setDriver('GV0',1 )
         #self.my_setDriver('ST',1 )
         #self.node.reportCmd('DON')
@@ -427,6 +670,8 @@ class udiYoSwitch(udi_interface.Node):
         if switch is None:
             return
         switch.setState('OFF')
+        self.last_state = 'off'
+        self.persist_state(power='off')
         #self.my_setDriver('GV0',0 )
         #self.my_setDriver('ST',0 )
         #self.node.reportCmd('DOF')
@@ -437,6 +682,8 @@ class udiYoSwitch(udi_interface.Node):
         if switch is None:
             return
         switch.setState('ON')
+        self.last_state = 'on'
+        self.persist_state(power='on')
         #self.my_setDriver('GV0',1 )
         #self.my_setDriver('ST',1 )
         #self.node.reportCmd('DFON')
@@ -447,6 +694,8 @@ class udiYoSwitch(udi_interface.Node):
         if switch is None:
             return
         switch.setState('OFF')
+        self.last_state = 'off'
+        self.persist_state(power='off')
         #self.my_setDriver('GV0',0 ) 
         #self.my_setDriver('ST',0 )
         #self.node.reportCmd('DFOF')
@@ -460,11 +709,15 @@ class udiYoSwitch(udi_interface.Node):
         ctrl = int(command.get('value'))     
         if ctrl == 1:
             switch.setState('ON')
+            self.last_state = 'on'
+            self.persist_state(power='on')
             #self.my_setDriver('GV0',1 )
             #self.my_setDriver('ST',1 )
             #self.node.reportCmd('DON')
         elif ctrl == 0:
             switch.setState('OFF')
+            self.last_state = 'off'
+            self.persist_state(power='off')
             #self.my_setDriver('GV0',0 )
             #self.my_setDriver('ST',0 )
             #self.node.reportCmd('DOF')
@@ -472,11 +725,15 @@ class udiYoSwitch(udi_interface.Node):
             state = switch.get_data('state')
             if state == 'on' or state == 'open':
                 switch.setState('OFF')
+                self.last_state = 'off'
+                self.persist_state(power='off')
                 #self.my_setDriver('GV0',0 )
                 #self.my_setDriver('ST',0 )
                 #self.node.reportCmd('DOF')
             elif state == 'off' or state == 'closed':
                 switch.setState('ON')
+                self.last_state = 'on'
+                self.persist_state(power='on')
                 #self.my_setDriver('GV0',1 )
                 #self.my_setDriver('ST',1 )
                 #self.node.reportCmd('DON')
@@ -486,6 +743,7 @@ class udiYoSwitch(udi_interface.Node):
             self.my_setDriver('GV1', self.onDelay * 60)
             self.my_setDriver('GV2', self.offDelay * 60 )
             switch.setDelayList([{'on':self.onDelay, 'off':self.offDelay}]) 
+            self.persist_state(on_delay=self.onDelay, off_delay=self.offDelay)
 
             #Unknown remains unknown
     
@@ -494,6 +752,7 @@ class udiYoSwitch(udi_interface.Node):
         
         self.onDelay =int(command.get('value'))
         logging.info('udiYoSwitch prepOnDelay {}'.format(self.onDelay))
+        self.persist_state(on_delay=self.onDelay)
         #self.yoSwitch.setOnDelay(delay)
         #self.my_setDriver('GV1', delay*60)
 
@@ -501,6 +760,7 @@ class udiYoSwitch(udi_interface.Node):
 
         self.offDelay =int(command.get('value'))
         logging.info('udiYoSwitch prepOffDelay {}'.format(self.offDelay))
+        self.persist_state(off_delay=self.offDelay)
         #self.yoSwitch.setOffDelay(delay)
         #self.my_setDriver('GV2', delay*60)
 
@@ -515,6 +775,7 @@ class udiYoSwitch(udi_interface.Node):
         self.my_setDriver('GV1', self.onDelay * 60)
         self.my_setDriver('GV2', self.offDelay * 60 )
         switch.setDelayList([{'on':self.onDelay, 'off':self.offDelay}]) 
+        self.persist_state(on_delay=self.onDelay, off_delay=self.offDelay)
 
     def set_attributes(self, command):
         logging.debug(f'set_attributes {command}')
@@ -533,6 +794,9 @@ class udiYoSwitch(udi_interface.Node):
             else:
                 params['led']['status'] = 'off'
             switch.set_attributes(params)
+            self._led_state = led_state
+            self.my_setDriver('GV9', led_state)
+            self.persist_state(led_status=led_state)
 
     def update(self, command = None):
         logging.info('udiYoSwitch Update Status')

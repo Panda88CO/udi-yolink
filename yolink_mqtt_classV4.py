@@ -71,6 +71,7 @@ class YoLinkMQTTDevice(object):
         }
         yolink.online = False # assume it is offline  until otherwise
         yolink.suspended = True # assume it is suspended until otherwise
+        yolink.reinit_detected = False
         yolink.nbrPorts = 1
         yolink.nbrOutlets = 1
         yolink.nbrUsb = 0 
@@ -838,7 +839,16 @@ class YoLinkMQTTDevice(object):
      
                 last_update = yolink.getLastUpdate()
                 message_time = yolink.unix_time_seconds(data.get('time'))
-                if isinstance(message_time, int) and isinstance(last_update, int):             
+                if '.setInitState' in data['event']:
+                    yolink.reinit_detected = True
+                    if isinstance(message_time, int) and isinstance(last_update, int):
+                        if message_time >= last_update:
+                            yolink.updateMessageInfo(data)
+                    else:
+                        yolink.updateMessageInfo(data)
+                    yolink.refreshDevice()
+                    yolink.refreshSchedules()
+                elif isinstance(message_time, int) and isinstance(last_update, int):             
                     if '.getSchedules' in data['event'] or '.getValveSchedules' in data['event'] or '.getLeakSchedules' in data['event']:
                         if message_time >= last_update:
                             yolink.updateScheduleStatus(data)   
@@ -852,15 +862,6 @@ class YoLinkMQTTDevice(object):
                     else:
                         if message_time >= last_update:
                             yolink.updateMessageInfo(data)
-
-
-                elif '.setInitState' in  data['event']:
-                        #yolink.updateStatusData(data)
-                        #yolink.initData(data)
-                        # there is no memery, so jet get the latest data from teh device 
-                        yolink.refreshDevice()
-                        yolink.refreshSchedules()
-                        #yolink.updateScheduleStatus(data)   
                 else:
                     yolink.updateMessageInfo(data)
                 if eventSupport:

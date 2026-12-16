@@ -9,6 +9,7 @@ import time
 #from apscheduler.schedulers.background import BackgroundScheduler
 from threading import Thread, Lock
 from yoLink_init_V4 import YoLinkInitPAC, _acquire_reconnect_lock, _is_stopped
+from udiYolinkLib import save_all_node_states
 
 try:
     import udi_interface
@@ -586,6 +587,7 @@ class YoLinkSetup (udi_interface.Node):
             else:
                 logging.debug('Stop: skipping ST driver update before node is ready')
             self.saveNodeNames()
+            save_all_node_states(self.poly)
 
             if yo_access is not None and hasattr(yo_access, 'shut_down'):
                 yo_access.shut_down()
@@ -600,6 +602,10 @@ class YoLinkSetup (udi_interface.Node):
                 self.saveNodeNames()
             except Exception as save_err:
                 logging.debug(f'Stop saveNodeNames failed: {save_err}')
+            try:
+                save_all_node_states(self.poly)
+            except Exception as state_err:
+                logging.debug(f'Stop save_all_node_states failed: {state_err}')
             if yo_access is not None and hasattr(yo_access, 'shut_down'):
                 yo_access.shut_down()
             if yo_local is not None and hasattr(yo_local, 'shut_down'):
