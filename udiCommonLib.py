@@ -3,7 +3,7 @@
 Yolink Control Main Node  program 
 MIT License
 """
-version = '1.8.90'
+version = '1.8.91'
 import sys
 import re
 import time
