@@ -603,6 +603,40 @@ class TestUdiYoSwitchRetentionPilot(unittest.TestCase):
         mock_ys.setState.assert_not_called()
         self.assertEqual(udiNodeState.load_node_state(node)['state']['power'], 'off')
 
+    def test_retain_mode_conversions_and_persisted_override(self):
+        self.assertEqual(udiNodeState.retain_mode_to_int('off'), 0)
+        self.assertEqual(udiNodeState.retain_mode_to_int('passive'), 1)
+        self.assertEqual(udiNodeState.retain_mode_to_int('params'), 2)
+        self.assertEqual(udiNodeState.retain_mode_to_int('state'), 3)
+        self.assertEqual(udiNodeState.retain_mode_to_int('all'), 4)
+        self.assertEqual(udiNodeState.int_to_retain_mode(0), 'off')
+        self.assertEqual(udiNodeState.int_to_retain_mode('4'), 'all')
+        self.assertIsNone(udiNodeState.int_to_retain_mode(99))
+        self.assertIsNone(udiNodeState.int_to_retain_mode('invalid'))
+        self.assertIsNone(udiNodeState.int_to_retain_mode(True))
+
+        shared_cd = {}
+        node1, _, _ = self._build_switch(
+            address='sw_mode_persist',
+            model_name='YS5708',
+            custom_data=shared_cd,
+            custom_params={'RETAIN_STATE_DEFAULT': 'passive'},
+        )
+        self.assertEqual(node1.set_node_retain_mode('4'), 'all')
+        # Subsequent merge save must preserve retain_mode
+        node1.persist_state(power='on', force=True)
+        self.assertEqual(udiNodeState.get_node_retain_mode(node1), 'all')
+
+        # Even setting 'off' must persist and override RETAIN_STATE_DEFAULT on restart
+        self.assertEqual(node1.set_node_retain_mode(0), 'off')
+        node2, _, _ = self._build_switch(
+            address='sw_mode_persist',
+            model_name='YS5708',
+            custom_data=shared_cd,
+            custom_params={'RETAIN_STATE_DEFAULT': 'all'},
+        )
+        self.assertEqual(udiNodeState.get_node_retain_mode(node2), 'off')
+
 
 if __name__ == '__main__':
     unittest.main()

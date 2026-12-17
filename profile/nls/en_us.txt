@@ -114,6 +114,10 @@ CMD-nlswmleakschedule-UPDATE-NAME=Update Status
 
 ND-YOSWITCH-NAME=YoLink Switch
 ND-YOSWITCH-ICON=Switch
+ND-YOSWITCHPWR-NAME=YoLink Power Switch
+ND-YOSWITCHPWR-ICON=Switch
+ND-YOSWITCHNOLED-NAME=YoLink Switch
+ND-YOSWITCHNOLED-ICON=Switch
 ND-YOSWITCHBAT-NAME=YoLink Battery Switch
 ND-YOSWITCHBAT-ICON=Switch
 ST-nlsswitch-ST-NAME=Switch State
@@ -128,6 +132,7 @@ ST-nlsswitch-GV6-NAME=High Load Alert
 ST-nlsswitch-GV7-NAME=Low Load Alert
 ST-nlsswitch-GV8-NAME=High Temperature Alert
 ST-nlsswitch-GV9-NAME=Led State
+ST-nlsswitch-GV10-NAME=Retain State
 ST-nlsswitch-GV20-NAME=Connection State
 ST-nlsswitch-GV30-NAME=Online State
 ST-nlsswitch-TIME-NAME=Last device update
@@ -140,6 +145,7 @@ CMD-nlsswitch-DELAYCTRL-NAME=Program Delays
 CMD-nlsswitch-UPDATE-NAME=Update Status
 CMD-nlsswitch-SWCTRL-NAME=Switch control
 CMD-nlsswitch-SETATTRIB-NAME=LED control
+CMD-nlsswitch-SETRETAIN-NAME=Retain State
 
 
 ND-YOOUTLET-NAME=YoLink Outlet
@@ -1389,6 +1395,12 @@ mastersrc-0=Local
 mastersrc-1=Sensor 1
 mastersrc-2=Sensor 2
 mastersrc-99=Unknown
+
+retainmode-0=Off
+retainmode-1=Passive
+retainmode-2=Params Only
+retainmode-3=State Only
+retainmode-4=State & Params
 
 # Missing editor NLS entries
 schindexM-98=Disabled

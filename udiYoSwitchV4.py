@@ -31,7 +31,8 @@ class udiYoSwitch(udi_interface.Node):
         node_queue, wait_for_node_done, mask2key, checkNameSync,
         apply_profile_driver_names, set_offline_notice, clear_offline_notice,
         wait_for_device_online, load_node_state, save_node_state,
-        get_node_retain_mode, restore_node_drivers,
+        get_node_retain_mode, set_node_retain_mode, retain_mode_to_int,
+        int_to_retain_mode, restore_node_drivers,
     )
     id = 'YOSWITCH'
 
@@ -73,12 +74,8 @@ class udiYoSwitch(udi_interface.Node):
             {'driver': 'GV0', 'value': 99, 'uom': 25, 'name': 'Switch State (Legacy)'},
             {'driver': 'GV1', 'value': 0, 'uom': 57, 'name': 'On Delay (min)'}, 
             {'driver': 'GV2', 'value': 0, 'uom': 57, 'name': 'Off Delay (min)'}, 
-            {'driver': 'BATLVL', 'value': 99, 'uom': 25, 'name': 'Battery Level'},
-            {'driver': 'GV5', 'value': 99, 'uom': 25, 'name': 'Overload Alert'},
-            {'driver': 'GV6', 'value': 99, 'uom': 25, 'name': 'High Load Alert'},
-            {'driver': 'GV7', 'value': 99, 'uom': 25, 'name': 'Low Load Alert'},
-            {'driver': 'GV8', 'value': 99, 'uom': 25, 'name': 'High Temperature Alert'},
             {'driver': 'GV9', 'value': 99, 'uom': 25, 'name': 'Led State'},
+            {'driver': 'GV10', 'value': 1, 'uom': 25, 'name': 'Retain State'},
             {'driver': 'GV20', 'value': 99, 'uom': 25, 'name': 'Connection State'},                          
             {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},
             {'driver': 'TIME', 'value' :0, 'uom': 151, 'name': 'Last device update'},        
@@ -121,15 +118,60 @@ class udiYoSwitch(udi_interface.Node):
         self.nbr_keys = 0
         self.max_remote_keys = 0
         self.model = str(self.devInfo.get('modelName', ''))[:6]
+        self.support_led = self.model not in ['YS5706', 'YS5716']
         if self.model in ['YS5716']:
             self.meas_support = ['pwr']
             self.support_power = True
             self.id = 'YOSWITCHPWR'
+            self.drivers = [
+                {'driver': 'ST', 'value': 99, 'uom': 25, 'name': 'Switch State'},
+                {'driver': 'GV0', 'value': 99, 'uom': 25, 'name': 'Switch State (Legacy)'},
+                {'driver': 'GV1', 'value': 0, 'uom': 57, 'name': 'On Delay (min)'},
+                {'driver': 'GV2', 'value': 0, 'uom': 57, 'name': 'Off Delay (min)'},
+                {'driver': 'GV3', 'value': 0, 'uom': 73, 'name': 'Watt'},
+                {'driver': 'GV4', 'value': 0, 'uom': 119, 'name': 'Energy'},
+                {'driver': 'GV5', 'value': 99, 'uom': 25, 'name': 'Overload Alert'},
+                {'driver': 'GV6', 'value': 99, 'uom': 25, 'name': 'High Load Alert'},
+                {'driver': 'GV7', 'value': 99, 'uom': 25, 'name': 'Low Load Alert'},
+                {'driver': 'GV8', 'value': 99, 'uom': 25, 'name': 'High Temperature Alert'},
+                {'driver': 'GV10', 'value': 1, 'uom': 25, 'name': 'Retain State'},
+                {'driver': 'GV20', 'value': 99, 'uom': 25, 'name': 'Connection State'},
+                {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},
+                {'driver': 'TIME', 'value': 0, 'uom': 151, 'name': 'Last device update'},
+            ]
         elif self.model in ['YS5709']:
             self.id = 'YOSWITCHBAT'
             self.support_battery = True
-        else:
             self.meas_support = []
+            self.drivers = [
+                {'driver': 'ST', 'value': 99, 'uom': 25, 'name': 'Switch State'},
+                {'driver': 'GV0', 'value': 99, 'uom': 25, 'name': 'Switch State (Legacy)'},
+                {'driver': 'GV1', 'value': 0, 'uom': 57, 'name': 'On Delay (min)'},
+                {'driver': 'GV2', 'value': 0, 'uom': 57, 'name': 'Off Delay (min)'},
+                {'driver': 'BATLVL', 'value': 99, 'uom': 25, 'name': 'Battery Level'},
+                {'driver': 'GV9', 'value': 99, 'uom': 25, 'name': 'Led State'},
+                {'driver': 'GV10', 'value': 1, 'uom': 25, 'name': 'Retain State'},
+                {'driver': 'GV20', 'value': 99, 'uom': 25, 'name': 'Connection State'},
+                {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},
+                {'driver': 'TIME', 'value': 0, 'uom': 151, 'name': 'Last device update'},
+            ]
+        elif self.model in ['YS5706']:
+            self.id = 'YOSWITCHNOLED'
+            self.meas_support = []
+            self.drivers = [
+                {'driver': 'ST', 'value': 99, 'uom': 25, 'name': 'Switch State'},
+                {'driver': 'GV0', 'value': 99, 'uom': 25, 'name': 'Switch State (Legacy)'},
+                {'driver': 'GV1', 'value': 0, 'uom': 57, 'name': 'On Delay (min)'},
+                {'driver': 'GV2', 'value': 0, 'uom': 57, 'name': 'Off Delay (min)'},
+                {'driver': 'GV10', 'value': 1, 'uom': 25, 'name': 'Retain State'},
+                {'driver': 'GV20', 'value': 99, 'uom': 25, 'name': 'Connection State'},
+                {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},
+                {'driver': 'TIME', 'value': 0, 'uom': 151, 'name': 'Last device update'},
+            ]
+        else:
+            self.id = 'YOSWITCH'
+            self.meas_support = []
+            self.drivers = [dict(d) for d in type(self).drivers]
         if self.model in ['YS5708', 'YS5709']:
             self.max_remote_keys = 8
             self.nbr_keys = 2
@@ -175,7 +217,7 @@ class udiYoSwitch(udi_interface.Node):
         time.sleep(2)
         if self.yoSwitch.check_system_online():
             self.clear_offline_notice()
-            if self.model not in ['YS5706', 'YS5716']:
+            if self.support_led:
                 self.yoSwitch.get_attributes()
             self.yoSwitch.delayTimerCallback(self.updateDelayCountdown, self.timer_update)
             self._apply_retained_state(reason='startup')
@@ -258,7 +300,9 @@ class udiYoSwitch(udi_interface.Node):
     def _load_and_restore_retained_state(self):
         record = self.load_node_state(driver_map=self._SWITCH_DRIVER_MAP)
         self._retained_state = record if isinstance(record, dict) else {}
-        if self.get_node_retain_mode() == 'off':
+        mode = self.get_node_retain_mode()
+        self.my_setDriver('GV10', self.retain_mode_to_int(mode), 25)
+        if mode == 'off':
             return
 
         params = self._retained_state.get('params', {})
@@ -266,7 +310,7 @@ class udiYoSwitch(udi_interface.Node):
             self.onDelay = params['on_delay']
         if isinstance(params.get('off_delay'), int) and params['off_delay'] >= 0:
             self.offDelay = params['off_delay']
-        if isinstance(params.get('led_status'), int) and params['led_status'] in (0, 1):
+        if self.support_led and isinstance(params.get('led_status'), int) and params['led_status'] in (0, 1):
             self._led_state = params['led_status']
 
         state = self._retained_state.get('state', {})
@@ -274,7 +318,8 @@ class udiYoSwitch(udi_interface.Node):
             # Keep _last_reported_state unset so first live packet still sets baseline cleanly.
             self.last_state = state['power']
 
-        self.restore_node_drivers(self._retained_state, allowed_drivers=('ST', 'GV0', 'GV1', 'GV2', 'GV9'))
+        allowed = ('ST', 'GV0', 'GV1', 'GV2', 'GV9') if self.support_led else ('ST', 'GV0', 'GV1', 'GV2')
+        self.restore_node_drivers(self._retained_state, allowed_drivers=allowed)
 
     def persist_state(self, power=None, on_delay=None, off_delay=None, led_status=None, force=False):
         if self.get_node_retain_mode() == 'off':
@@ -303,7 +348,7 @@ class udiYoSwitch(udi_interface.Node):
             params_payload['off_delay'] = off_delay_val
             drivers_payload['GV2'] = {'value': off_delay_val * 60, 'uom': 57}
 
-        if led_val is not None:
+        if self.support_led and led_val is not None:
             params_payload['led_status'] = led_val
             drivers_payload['GV9'] = {'value': led_val, 'uom': 25}
 
@@ -339,7 +384,7 @@ class udiYoSwitch(udi_interface.Node):
         try:
             if mode in ('params', 'all'):
                 target_led = params.get('led_status')
-                if isinstance(target_led, int) and target_led in (0, 1) and self.model not in ['YS5706', 'YS5716']:
+                if isinstance(target_led, int) and target_led in (0, 1) and self.support_led:
                     live_led = self._normalize_led_state(switch.get_data('status', 'led'))
                     if live_led != target_led:
                         switch.set_attributes({'led': {'status': 'on' if target_led == 1 else 'off'}})
@@ -450,7 +495,7 @@ class udiYoSwitch(udi_interface.Node):
                         switch.reinit_detected = False
 
                     live_raw_power = self._normalize_binary_state(switch.get_data('state'))
-                    live_raw_led = self._normalize_led_state(switch.get_data('status', 'led'))
+                    live_raw_led = self._normalize_led_state(switch.get_data('status', 'led')) if self.support_led else None
                     is_report = (
                         message_type == 'event'
                         and isinstance(message_action, str)
@@ -472,7 +517,7 @@ class udiYoSwitch(udi_interface.Node):
                             mode in ('params', 'all')
                             and isinstance(retained_led, int)
                             and retained_led in (0, 1)
-                            and self.model not in ['YS5706', 'YS5716']
+                            and self.support_led
                             and live_raw_led in (0, 1)
                             and live_raw_led != retained_led
                         )
@@ -518,17 +563,19 @@ class udiYoSwitch(udi_interface.Node):
                         if isinstance(battery, (int, float)):
                             self.my_setDriver('BATLVL', int(round(battery)), type=message_type)
 
-                    led_state = switch.get_data('status', 'led')
-                    led_val = self._normalize_led_state(led_state)
-                    if isinstance(led_state, str):
-                        if led_state.lower() == 'on':   
-                            self.my_setDriver('GV9', 1, type=message_type)
+                    led_val = None
+                    if self.support_led:
+                        led_state = switch.get_data('status', 'led')
+                        led_val = self._normalize_led_state(led_state)
+                        if isinstance(led_state, str):
+                            if led_state.lower() == 'on':
+                                self.my_setDriver('GV9', 1, type=message_type)
+                            else:
+                                self.my_setDriver('GV9', 0, type=message_type)
                         else:
-                            self.my_setDriver('GV9', 0, type=message_type)
-                    else:
-                        self.my_setDriver('GV9', None, type=message_type)
-                    if led_val in (0, 1):
-                        self._led_state = led_val
+                            self.my_setDriver('GV9', None, type=message_type)
+                        if led_val in (0, 1):
+                            self._led_state = led_val
 
                     if self.support_power:      
                         powerW = switch.get_data('power')                      
@@ -777,13 +824,55 @@ class udiYoSwitch(udi_interface.Node):
         switch.setDelayList([{'on':self.onDelay, 'off':self.offDelay}]) 
         self.persist_state(on_delay=self.onDelay, off_delay=self.offDelay)
 
+    def _extract_command_value(self, command, query_prefix):
+        if not isinstance(command, dict):
+            return None
+        raw_val = command.get('value')
+        if raw_val is None:
+            query = command.get('query')
+            if isinstance(query, dict):
+                raw_val = query.get(f'{query_prefix}.uom25')
+                if raw_val is None:
+                    prefix_upper = query_prefix.upper()
+                    for k, v in query.items():
+                        if isinstance(k, str) and k.upper().startswith(prefix_upper):
+                            raw_val = v
+                            break
+                if raw_val is None and query:
+                    raw_val = next(iter(query.values()), None)
+        return raw_val
+
+    def set_retain_mode(self, command):
+        logging.debug(f'set_retain_mode {command}')
+        raw_val = self._extract_command_value(command, 'RETAINMODE')
+        mode = self.int_to_retain_mode(raw_val)
+        if mode is None:
+            logging.error(f'udiYoSwitch set_retain_mode invalid value in command: {command}')
+            return
+        saved_mode = self.set_node_retain_mode(mode)
+        if saved_mode is None:
+            return
+        cached = getattr(self, '_retained_state_record', None)
+        if isinstance(cached, dict):
+            self._retained_state = cached
+        self.my_setDriver('GV10', self.retain_mode_to_int(saved_mode), 25)
+        if saved_mode != 'off':
+            self.persist_state(force=True)
+        logging.info(f'udiYoSwitch ({self.address}) retain mode set to {saved_mode}')
+
     def set_attributes(self, command):
         logging.debug(f'set_attributes {command}')
+        if not self.support_led or not isinstance(command, dict):
+            return
         switch = self._get_switch('set_attributes')
         if switch is None:
             return
-        #add led control
-        led_state = int(command.get('value'))
+        raw_val = self._extract_command_value(command, 'LEDCTRL')
+        try:
+            led_state = int(raw_val)
+        except (TypeError, ValueError):
+            logging.error(f'udiYoSwitch set_attributes invalid LED value in command: {command}')
+            return
 
         if isinstance(led_state, int) and led_state in [0,1]:
             logging.info('Set LED attribute to {}'.format(led_state))
@@ -804,7 +893,8 @@ class udiYoSwitch(udi_interface.Node):
         if switch is None:
             return
         switch.refreshDevice()
-        switch.get_attributes()
+        if self.support_led:
+            switch.get_attributes()
         #self.yoSwitch.refreshSchedules()
         
     '''    
@@ -866,6 +956,7 @@ class udiYoSwitch(udi_interface.Node):
                 'SWCTRL'        : switchControl, 
                 'DELAYCTRL'     : program_delays, 
                 'SETATTRIB'     : set_attributes,
+                'SETRETAIN'     : set_retain_mode,
                 #'LOOKUPSCH'    : lookup_schedule,
                 #'DEFINESCH'    : define_schedule,
                 #'CTRLSCH'      : control_schedule,                

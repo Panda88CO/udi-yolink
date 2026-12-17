@@ -316,6 +316,9 @@
   <editor id="LEDCTRL">
     <range uom="25" subset="0,1" nls="LED" />
   </editor>
+  <editor id="RETAINMODE">
+    <range uom="25" subset="0,1,2,3,4" nls="retainmode" />
+  </editor>
   <editor id="ITSTATMODE">
     <range uom="67" subset="0,1,2,3,99" nls="tstatmode" />
   </editor>

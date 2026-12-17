@@ -616,7 +616,7 @@
          <st id="GV6" editor="POWERALERT" />
          <st id="GV7" editor="POWERALERT" />
          <st id="GV8" editor="POWERALERT" />
-         <st id="GV9" editor="LED" />
+         <st id="GV10" editor="RETAINMODE" />
          <st id="GV20" editor="SUSPENDSTATE" />   
          <st id="GV30"  editor="STATUS" />
          <st id="TIME" editor="UNIXTIME" />                  
@@ -637,12 +637,12 @@
             <cmd id="SWCTRL" > 
                <p id="" editor="SWCTRL" init="GV0" /> 
             </cmd >
-            <cmd id="SETATTRIB" > 
-               <p id="" editor="LEDCTRL" init="GV9" /> 
-            </cmd >
             <cmd id="DELAYCTRL" >
                <p id="ondelay" editor="DELAYMIN" init="GV1" />
                <p id="offdelay" editor="DELAYMIN" init="GV2" />
+            </cmd >
+            <cmd id="SETRETAIN" >
+               <p id="" editor="RETAINMODE" init="GV10" />
             </cmd >
          </accepts>
       </cmds>
@@ -654,11 +654,8 @@
          <st id="GV0" editor="SWSTATE" />
          <st id="GV1" editor="DELAY" />
          <st id="GV2" editor="DELAY" />
-         <st id="GV5" editor="POWERALERT" />
-         <st id="GV6" editor="POWERALERT" />
-         <st id="GV7" editor="POWERALERT" />
-         <st id="GV8" editor="POWERALERT" />
          <st id="GV9" editor="LED" />
+         <st id="GV10" editor="RETAINMODE" />
          <st id="GV20" editor="SUSPENDSTATE" />   
          <st id="GV30"  editor="STATUS" />         
          <st id="TIME" editor="UNIXTIME" />            
@@ -686,6 +683,9 @@
             <cmd id="SETATTRIB" > 
                <p id="" editor="LEDCTRL" init="GV9" /> 
             </cmd >
+            <cmd id="SETRETAIN" >
+               <p id="" editor="RETAINMODE" init="GV10" />
+            </cmd >
          </accepts>
       </cmds>
    </nodeDef> 
@@ -698,6 +698,7 @@
          <st id="GV2" editor="DELAY" />
          <st id="BATLVL" editor="BATLEVEL" />
          <st id="GV9" editor="LED" />
+         <st id="GV10" editor="RETAINMODE" />
          <st id="GV20" editor="SUSPENDSTATE" />
          <st id="GV30"  editor="STATUS" />
          <st id="TIME" editor="UNIXTIME" />
@@ -725,6 +726,47 @@
             <cmd id="SETATTRIB" >
                <p id="" editor="LEDCTRL" init="GV9" />
             </cmd >
+            <cmd id="SETRETAIN" >
+               <p id="" editor="RETAINMODE" init="GV10" />
+            </cmd >
+         </accepts>
+      </cmds>
+   </nodeDef>
+   <nodeDef id="YOSWITCHNOLED" nls="nlsswitch">
+      <editors />
+      <sts>
+         <st id="ST" editor="SWSTATE" />
+         <st id="GV0" editor="SWSTATE" />
+         <st id="GV1" editor="DELAY" />
+         <st id="GV2" editor="DELAY" />
+         <st id="GV10" editor="RETAINMODE" />
+         <st id="GV20" editor="SUSPENDSTATE" />
+         <st id="GV30" editor="STATUS" />
+         <st id="TIME" editor="UNIXTIME" />
+      </sts>
+      <cmds>
+         <sends>
+            <cmd id="DON" />
+            <cmd id="DOF" />
+            <cmd id="DFON" />
+            <cmd id="DFOF" />
+         </sends>
+         <accepts>
+            <cmd id="UPDATE" />
+            <cmd id="DON" />
+            <cmd id="DOF" />
+            <cmd id="DFON" />
+            <cmd id="DFOF" />
+            <cmd id="SWCTRL">
+               <p id="" editor="SWCTRL" init="GV0" />
+            </cmd>
+            <cmd id="DELAYCTRL">
+               <p id="ondelay" editor="DELAYMIN" init="GV1" />
+               <p id="offdelay" editor="DELAYMIN" init="GV2" />
+            </cmd>
+            <cmd id="SETRETAIN">
+               <p id="" editor="RETAINMODE" init="GV10" />
+            </cmd>
          </accepts>
       </cmds>
    </nodeDef>

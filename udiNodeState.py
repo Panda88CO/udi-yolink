@@ -24,6 +24,8 @@ except ImportError:
 STATE_DIR = 'state'
 SCHEMA_VERSION = 1
 RETAIN_MODES = ('off', 'passive', 'params', 'state', 'all')
+RETAIN_MODE_TO_INT = {'off': 0, 'passive': 1, 'params': 2, 'state': 3, 'all': 4}
+INT_TO_RETAIN_MODE = {0: 'off', 1: 'passive', 2: 'params', 3: 'state', 4: 'all'}
 _CUSTOM_KEY_PREFIX = 'node_state_'
 _UNKNOWN_SENTINELS = (None, '', 99, '99')
 _state_lock = threading.RLock()
@@ -61,6 +63,54 @@ def _backup_filename_address(address):
 
 def _state_file_path(address):
     return os.path.join(STATE_DIR, f'{_backup_filename_address(address)}.json')
+
+
+def retain_mode_to_int(*args):
+    """Convert retain mode name to IoX RETAINMODE index (0..4); supports bound or unbound calls."""
+    if len(args) == 1:
+        mode = args[0]
+    elif len(args) == 2:
+        mode = args[1]
+    else:
+        return 1
+    if isinstance(mode, bool):
+        return 1
+    if isinstance(mode, int):
+        return mode if mode in INT_TO_RETAIN_MODE else 1
+    if isinstance(mode, str):
+        s = mode.strip().lower()
+        if s in RETAIN_MODE_TO_INT:
+            return RETAIN_MODE_TO_INT[s]
+        try:
+            idx = int(s)
+            if idx in INT_TO_RETAIN_MODE:
+                return idx
+        except ValueError:
+            pass
+    return 1
+
+
+def int_to_retain_mode(*args):
+    """Convert IoX RETAINMODE value (0..4 or mode string) to canonical mode; None if invalid."""
+    if len(args) == 1:
+        val = args[0]
+    elif len(args) == 2:
+        val = args[1]
+    else:
+        return None
+    if _is_mock_obj(val) or isinstance(val, bool):
+        return None
+    if isinstance(val, int):
+        return INT_TO_RETAIN_MODE.get(val)
+    if isinstance(val, str):
+        s = val.strip().lower()
+        if s in RETAIN_MODE_TO_INT:
+            return s
+        try:
+            return INT_TO_RETAIN_MODE.get(int(s))
+        except ValueError:
+            return None
+    return None
 
 
 def _normalize_retain_mode(raw, default='passive'):
@@ -141,6 +191,22 @@ def _iter_custom_param_dicts(node):
 def get_node_retain_mode(node):
     """Resolve per-node retention mode: 'off' | 'passive' | 'params' | 'state' | 'all'."""
     addr = _safe_address(node)
+
+    # First check explicit per-node retain_mode persisted in node state record (IoX SETRETAIN)
+    cached = getattr(node, '_retained_state_record', None)
+    if isinstance(cached, dict):
+        cached_mode = cached.get('retain_mode')
+        if isinstance(cached_mode, str) and cached_mode in RETAIN_MODES:
+            return cached_mode
+    elif addr:
+        rec = _read_customdata(node, addr)
+        if rec is None:
+            rec = _read_backup_file(_state_file_path(addr), node)
+        if isinstance(rec, dict):
+            rec_mode = rec.get('retain_mode')
+            if isinstance(rec_mode, str) and rec_mode in RETAIN_MODES:
+                return rec_mode
+
     target_key = f'retain_state_{addr.lower()}' if addr else None
     nodes_list_raw = None
     default_raw = None
@@ -204,6 +270,9 @@ def _normalize_record(raw, node):
         record['address'] = raw['address']
     if isinstance(raw.get('updated_at'), (int, float)):
         record['updated_at'] = int(raw['updated_at'])
+    retain_mode = raw.get('retain_mode')
+    if isinstance(retain_mode, str) and retain_mode.strip().lower() in RETAIN_MODES:
+        record['retain_mode'] = retain_mode.strip().lower()
 
     if isinstance(raw.get('state'), dict):
         for k, v in raw['state'].items():
@@ -477,6 +546,37 @@ def load_node_state(self, driver_map=None, legacy_keys=None):
         return copy.deepcopy(record)
 
 
+def set_node_retain_mode(self, mode):
+    """Persist per-node retention mode to customData and state/<address>.json."""
+    norm = int_to_retain_mode(mode)
+    if norm is None:
+        return None
+
+    address = _safe_address(self)
+    if not address:
+        return norm
+
+    with _state_lock:
+        cached = getattr(self, '_retained_state_record', None)
+        if isinstance(cached, dict):
+            record = _normalize_record(cached, self) or _empty_record(self)
+        else:
+            record = load_node_state(self)
+
+        record['retain_mode'] = norm
+        record['updated_at'] = int(time.time())
+        node_id = getattr(self, 'id', '')
+        if isinstance(node_id, str) and node_id:
+            record['node_id'] = node_id
+        record['address'] = address
+
+        backup_path = _state_file_path(address)
+        _write_customdata(self, address, record)
+        _write_backup_file(backup_path, record)
+        self._retained_state_record = copy.deepcopy(record)
+        return norm
+
+
 def save_node_state(self, state=None, params=None, drivers=None, merge=True, force=False):
     """Persist node state, params, and drivers to customData and state/<address>.json."""
     address = _safe_address(self)
@@ -493,6 +593,7 @@ def save_node_state(self, state=None, params=None, drivers=None, merge=True, for
             record = _empty_record(self)
 
         prev_snapshot = (
+            record.get('retain_mode'),
             copy.deepcopy(record['state']),
             copy.deepcopy(record['params']),
             copy.deepcopy(record['drivers']),
@@ -529,7 +630,12 @@ def save_node_state(self, state=None, params=None, drivers=None, merge=True, for
                         item['uom'] = existing_uom
                     record['drivers'][drv] = item
 
-        new_snapshot = (record['state'], record['params'], record['drivers'])
+        new_snapshot = (
+            record.get('retain_mode'),
+            record['state'],
+            record['params'],
+            record['drivers'],
+        )
         backup_path = _state_file_path(address)
         if not force and new_snapshot == prev_snapshot and os.path.exists(backup_path):
             self._retained_state_record = copy.deepcopy(record)

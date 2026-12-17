@@ -1206,5 +1206,85 @@ class TestWaitForNodeDone(unittest.TestCase):
         node.poly.addNode.assert_called_once_with(node)
 
 
+class TestDeferredRefreshSchedulesBackoff(unittest.TestCase):
+    """Verify scaled exponential backoff for offline devices in deferred_refresh_schedules."""
+
+    def test_scaled_retry_intervals_cap_and_reset_on_partial_recovery(self):
+        import importlib
+        import re
+
+        for mod_name in ('udi-YoLink', 'udiYoLinkLocal'):
+            sys.modules.pop(mod_name, None)
+            mod = importlib.import_module(mod_name)
+
+            class DummySource:
+                def __init__(self, dev_id, online_after_pass=None):
+                    self.devInfo = {'deviceId': dev_id}
+                    self.online_after_pass = online_after_pass
+                    self.check_count = 0
+                    self.refreshed = 0
+
+                def supports_schedule_refresh(self):
+                    return True
+
+                def check_system_online(self):
+                    self.check_count += 1
+                    if self.online_after_pass is not None and self.check_count >= self.online_after_pass:
+                        return True
+                    return False
+
+                def refreshSchedules(self):
+                    self.refreshed += 1
+                    return True
+
+            class DummyNode:
+                def __init__(self, dev_id, online_after_pass=None):
+                    self.devInfo = {'deviceId': dev_id}
+                    self.src = DummySource(dev_id, online_after_pass=online_after_pass)
+
+            # dev1 recovers on check 5 (retry pass 4); dev2 stays offline until stopped on attempt 6
+            node1 = DummyNode('dev_recovers', online_after_pass=5)
+            node2 = DummyNode('dev_stays_offline', online_after_pass=None)
+
+            ctrl = MagicMock()
+            ctrl.address = 'setup'
+            ctrl._schedule_refresh_retry_stop = False
+            ctrl._schedule_refresh_retry_interval_sec = 30
+            ctrl._schedule_refresh_retry_max_interval_sec = 120
+            ctrl.yoAccess = MagicMock()
+            ctrl.yoAccess.time_tracking.return_value = 0
+            ctrl.yoLocal = None
+            ctrl.poly.getNodes.return_value = {
+                'setup': ctrl,
+                'n1': node1,
+                'n2': node2,
+            }
+
+            retry_messages = []
+            sleep_calls = []
+
+            def fake_sleep(sec):
+                sleep_calls.append(sec)
+
+            def capture_log(msg, *args, **kwargs):
+                text = str(msg)
+                if 'Retrying startup schedule refresh' in text:
+                    retry_messages.append(text)
+                    if 'attempt 6' in text:
+                        ctrl._schedule_refresh_retry_stop = True
+
+            with patch.object(mod.time, 'sleep', side_effect=fake_sleep), \
+                 patch.object(mod.logging, 'info', side_effect=capture_log), \
+                 patch.object(mod.logging, 'debug', side_effect=capture_log):
+                mod.YoLinkSetup.deferred_refresh_schedules(ctrl)
+
+            intervals = [int(re.search(r'in (\d+) seconds', m).group(1)) for m in retry_messages]
+            # Pass 1: 30s -> neither online -> 60s -> neither -> 120s (capped) -> 120s (dev1 recovers!) -> reset to 30s -> stops on 6
+            self.assertEqual(intervals, [30, 60, 120, 120, 30, 60])
+            self.assertEqual(node1.src.refreshed, 1)
+            self.assertEqual(node2.src.refreshed, 0)
+            self.assertEqual(sum(s for s in sleep_calls if s == 1), 30 + 60 + 120 + 120 + 30)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -503,7 +503,7 @@ def get_active_nodedef_ids(controller=None):
             'COSmokeSensor': [f'YOCOSMOKESENS{f_suffix}'],
             'VibrationSensor': [f'YOVIBRASENS{f_suffix}'],
             'DoorSensor': ['YODOORSENS'],
-            'Switch': ['YOSWITCH', 'YOSWITCHPWR', 'YOSWITCHBAT', 'YOSCHEDULE'],
+            'Switch': ['YOSWITCH', 'YOSWITCHPWR', 'YOSWITCHBAT', 'YOSWITCHNOLED', 'YOSCHEDULE'],
             'Outlet': ['YOOUTLET', 'YOOUTLETPWR', 'YOSCHEDULE'],
             'MultiOutlet': ['YOMULTIOUT', 'YOSUBOUT', 'YOSUBUSB', 'YOMSCHEDULE'],
             'Dimmer': ['YODIMMER', 'YOSCHEDULE'],

@@ -121,6 +121,7 @@ class YoLinkSetup (udi_interface.Node):
         self.local_MQTT_port = 18080
         self._schedule_refresh_retry_stop = False
         self._schedule_refresh_retry_interval_sec = 30
+        self._schedule_refresh_retry_max_interval_sec = 3600
         
         #logging.setLevel(10)
         logging.info(f'Version {version}')
@@ -513,13 +514,27 @@ class YoLinkSetup (udi_interface.Node):
             except Exception as e:
                 logging.debug(f'deferred refresh error for {addr}: {e}')
 
-        while pending and not self._schedule_refresh_retry_stop:
-            logging.info(
-                f'Retrying startup schedule refresh for {len(pending)} offline device(s) in '
-                f'{self._schedule_refresh_retry_interval_sec} seconds'
-            )
-            time.sleep(self._schedule_refresh_retry_interval_sec)
+        base_interval = max(1, int(getattr(self, '_schedule_refresh_retry_interval_sec', 30) or 30))
+        max_interval = max(base_interval, int(getattr(self, '_schedule_refresh_retry_max_interval_sec', 3600) or 3600))
+        retry_interval = base_interval
+        retry_attempt = 0
 
+        while pending and not self._schedule_refresh_retry_stop:
+            retry_attempt += 1
+            log_fn = logging.info if (retry_attempt <= 3 or retry_interval < max_interval) else logging.debug
+            log_fn(
+                f'Retrying startup schedule refresh for {len(pending)} offline device(s) in '
+                f'{retry_interval} seconds (attempt {retry_attempt})'
+            )
+            slept = 0
+            while slept < retry_interval and not self._schedule_refresh_retry_stop:
+                step = min(1, retry_interval - slept)
+                time.sleep(step)
+                slept += step
+            if self._schedule_refresh_retry_stop:
+                break
+
+            prev_pending_count = len(pending)
             remaining = []
             for item in pending:
                 if self._schedule_refresh_retry_stop:
@@ -562,6 +577,11 @@ class YoLinkSetup (udi_interface.Node):
                     remaining.append(item)
 
             pending = remaining
+            if pending:
+                if len(pending) < prev_pending_count:
+                    retry_interval = base_interval
+                else:
+                    retry_interval = min(retry_interval * 2, max_interval)
 
         if pending and self._schedule_refresh_retry_stop:
             logging.info('Stopping deferred schedule refresh retry queue')

@@ -492,10 +492,28 @@ class udiYoDimmer(udi_interface.Node):
 
     def set_attributes(self, command):
         logging.debug(f'set_attributes {command}')
+        if not isinstance(command, dict):
+            return
         dimmer = self._get_dimmer('set_attributes')
         if dimmer is None:
             return
-        led_state = int(command.get('value'))
+        raw_val = command.get('value')
+        if raw_val is None:
+            query = command.get('query')
+            if isinstance(query, dict):
+                raw_val = query.get('LEDCTRL.uom25')
+                if raw_val is None:
+                    for k, v in query.items():
+                        if isinstance(k, str) and k.upper().startswith('LEDCTRL'):
+                            raw_val = v
+                            break
+                if raw_val is None and query:
+                    raw_val = next(iter(query.values()), None)
+        try:
+            led_state = int(raw_val)
+        except (TypeError, ValueError):
+            logging.error(f'udiYoDimmer set_attributes invalid LED value in command: {command}')
+            return
         if isinstance(led_state, int) and led_state in [0, 1]:
             logging.info('Set LED attribute to {}'.format(led_state))
             params = {}

@@ -932,6 +932,9 @@ from udiNodeState import (
     load_node_state,
     save_node_state,
     get_node_retain_mode,
+    set_node_retain_mode,
+    retain_mode_to_int,
+    int_to_retain_mode,
     restore_node_drivers,
     save_all_node_states,
 )

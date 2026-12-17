@@ -355,5 +355,132 @@ class TestSwitchStart(TestUdiYoSwitchBase):
         self.assertEqual(node.model, 'YS5716')
 
 
+class TestLedAttributeControl(TestUdiYoSwitchBase):
+    """Tests SETATTRIB handling for both direct value and query.LEDCTRL payloads."""
+
+    def test_switch_set_attributes_query_ledctrl_and_value(self):
+        import udiNodeState
+        node, _, mock_switch = self.create_switch_node(model_name='YS5708', address='sw_led')
+        with patch.object(node, 'my_setDriver') as mock_drv:
+            node.set_attributes({'address': 'sw_led', 'cmd': 'SETATTRIB', 'query': {'LEDCTRL.uom25': '0'}})
+            mock_switch.set_attributes.assert_called_once_with({'led': {'status': 'off'}})
+            mock_drv.assert_any_call('GV9', 0)
+            self.assertEqual(udiNodeState.load_node_state(node)['params']['led_status'], 0)
+
+            mock_switch.reset_mock()
+            node.set_attributes({'value': '1'})
+            mock_switch.set_attributes.assert_called_once_with({'led': {'status': 'on'}})
+            mock_drv.assert_any_call('GV9', 1)
+            self.assertEqual(udiNodeState.load_node_state(node)['params']['led_status'], 1)
+
+    def test_switch_set_attributes_empty_query_does_not_raise(self):
+        node, _, mock_switch = self.create_switch_node(model_name='YS5708', address='sw_led_empty')
+        node.set_attributes({'cmd': 'SETATTRIB', 'query': {}})
+        mock_switch.set_attributes.assert_not_called()
+
+    def test_dimmer_set_attributes_query_ledctrl(self):
+        from udiYoDimmerV4 import udiYoDimmer
+
+        dimmer = udiYoDimmer.__new__(udiYoDimmer)
+        dimmer.address = 'dim_led'
+        dimmer.yoDimmer = MagicMock()
+        dimmer.set_attributes({'cmd': 'SETATTRIB', 'query': {'LEDCTRL.uom25': '1'}})
+        dimmer.yoDimmer.set_attributes.assert_called_once_with({'led': {'status': 'on'}})
+
+
+class TestSwitchCapabilitiesAndRetainUI(TestUdiYoSwitchBase):
+    """Tests capability-filtered switch profiles and GV10/SETRETAIN UI controls."""
+
+    def test_capability_filtered_nodedefs_and_drivers(self):
+        # Standard AC switch (YS5708): LED + Retain State, NO power alerts (GV3-GV8), NO BATLVL
+        n_std, _, _ = self.create_switch_node(model_name='YS5708', address='sw_ys5708')
+        self.assertEqual(n_std.id, 'YOSWITCH')
+        std_drv = {d['driver'] for d in n_std.drivers}
+        self.assertEqual(std_drv, {'ST', 'GV0', 'GV1', 'GV2', 'GV9', 'GV10', 'GV20', 'GV30', 'TIME'})
+
+        # Power switch (YS5716): power alerts + Watt/Energy + Retain State, NO LED (GV9), NO BATLVL
+        n_pwr, _, mock_pwr = self.create_switch_node(model_name='YS5716', address='sw_ys5716')
+        self.assertEqual(n_pwr.id, 'YOSWITCHPWR')
+        pwr_drv = {d['driver'] for d in n_pwr.drivers}
+        self.assertEqual(
+            pwr_drv,
+            {'ST', 'GV0', 'GV1', 'GV2', 'GV3', 'GV4', 'GV5', 'GV6', 'GV7', 'GV8', 'GV10', 'GV20', 'GV30', 'TIME'},
+        )
+        mock_pwr.get_message_type.return_value = ('event', 'Report')
+        mock_pwr.check_system_online.return_value = True
+        mock_pwr.suspended = False
+        mock_pwr.get_report_time.return_value = 1700000000
+        mock_pwr.get_data.return_value = None
+        with patch.object(n_pwr, 'my_setDriver') as mock_setdrv:
+            n_pwr.updateData()
+            gv9_calls = [c for c in mock_setdrv.call_args_list if c.args and c.args[0] == 'GV9']
+            self.assertEqual(gv9_calls, [])
+        n_pwr.update()
+        mock_pwr.get_attributes.assert_not_called()
+
+        # Battery switch (YS5709): BATLVL + LED + Retain State, NO power alerts
+        n_bat, _, _ = self.create_switch_node(model_name='YS5709', address='sw_ys5709')
+        self.assertEqual(n_bat.id, 'YOSWITCHBAT')
+        bat_drv = {d['driver'] for d in n_bat.drivers}
+        self.assertEqual(bat_drv, {'ST', 'GV0', 'GV1', 'GV2', 'BATLVL', 'GV9', 'GV10', 'GV20', 'GV30', 'TIME'})
+
+        # In-wall relay (YS5706): YOSWITCHNOLED, NO LED (GV9), NO power alerts, NO BATLVL
+        n_noled, _, mock_noled = self.create_switch_node(model_name='YS5706', address='sw_ys5706')
+        self.assertEqual(n_noled.id, 'YOSWITCHNOLED')
+        noled_drv = {d['driver'] for d in n_noled.drivers}
+        self.assertEqual(noled_drv, {'ST', 'GV0', 'GV1', 'GV2', 'GV10', 'GV20', 'GV30', 'TIME'})
+        n_noled.set_attributes({'value': '1'})
+        mock_noled.set_attributes.assert_not_called()
+
+    def test_set_retain_mode_command_and_persistence(self):
+        import tempfile
+        import udiNodeState
+
+        with tempfile.TemporaryDirectory() as tmpdir, patch.object(udiNodeState, 'STATE_DIR', tmpdir):
+            shared_cd = {}
+            node, poly, _ = self.create_switch_node(model_name='YS5708', address='sw_retui')
+            poly.customData = shared_cd
+            node.last_state = 'on'
+
+            with patch.object(node, 'my_setDriver') as mock_drv:
+                node.set_retain_mode({'cmd': 'SETRETAIN', 'query': {'RETAINMODE.uom25': '4'}})
+                mock_drv.assert_any_call('GV10', 4, 25)
+                self.assertEqual(node.get_node_retain_mode(), 'all')
+                self.assertEqual(udiNodeState.load_node_state(node)['state']['power'], 'on')
+
+                node.set_retain_mode({'cmd': 'SETRETAIN', 'value': '0'})
+                mock_drv.assert_any_call('GV10', 0, 25)
+                self.assertEqual(node.get_node_retain_mode(), 'off')
+
+    def test_dynamic_profile_data_switch_definitions(self):
+        from dynamic_profile_data import DYNAMIC_EDITORS, DYNAMIC_NODEDEFS
+
+        editors = {e['id']: e for e in DYNAMIC_EDITORS}
+        self.assertIn('RETAINMODE', editors)
+        self.assertEqual(editors['RETAINMODE']['ranges'][0]['subset'], '0,1,2,3,4')
+
+        nodedefs = {n['id']: n for n in DYNAMIC_NODEDEFS}
+        for nid in ('YOSWITCH', 'YOSWITCHPWR', 'YOSWITCHBAT', 'YOSWITCHNOLED'):
+            self.assertIn(nid, nodedefs)
+            props = {p['id'] for p in nodedefs[nid]['properties']}
+            accepts = {c['id'] for c in nodedefs[nid]['cmds']['accepts']}
+            self.assertIn('GV10', props)
+            self.assertIn('SETRETAIN', accepts)
+
+        std_props = {p['id'] for p in nodedefs['YOSWITCH']['properties']}
+        for pwr_only in ('GV3', 'GV4', 'GV5', 'GV6', 'GV7', 'GV8', 'BATLVL'):
+            self.assertNotIn(pwr_only, std_props)
+
+        pwr_props = {p['id'] for p in nodedefs['YOSWITCHPWR']['properties']}
+        pwr_accepts = {c['id'] for c in nodedefs['YOSWITCHPWR']['cmds']['accepts']}
+        self.assertNotIn('GV9', pwr_props)
+        self.assertNotIn('SETATTRIB', pwr_accepts)
+
+        noled_props = {p['id'] for p in nodedefs['YOSWITCHNOLED']['properties']}
+        noled_accepts = {c['id'] for c in nodedefs['YOSWITCHNOLED']['cmds']['accepts']}
+        self.assertNotIn('GV9', noled_props)
+        self.assertNotIn('SETATTRIB', noled_accepts)
+
+
 if __name__ == '__main__':
     unittest.main()

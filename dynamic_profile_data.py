@@ -1574,6 +1574,22 @@ DYNAMIC_EDITORS = [
     ]
   },
   {
+    "id": "RETAINMODE",
+    "ranges": [
+      {
+        "uom": "25",
+        "subset": "0,1,2,3,4",
+        "names": {
+          "0": "Off",
+          "1": "Passive",
+          "2": "Params Only",
+          "3": "State Only",
+          "4": "State & Params"
+        }
+      }
+    ]
+  },
+  {
     "id": "ITSTATMODE",
     "ranges": [
       {
@@ -4000,8 +4016,8 @@ DYNAMIC_NODEDEFS = [
   },
   {
     "id": "YOSWITCHPWR",
-    "name": "YOSWITCHPWR",
-    "icon": "GenericCtl",
+    "name": "YoLink Power Switch",
+    "icon": "Switch",
     "properties": [
       {
         "id": "ST",
@@ -4054,9 +4070,9 @@ DYNAMIC_NODEDEFS = [
         "name": "High Temperature Alert"
       },
       {
-        "id": "GV9",
-        "editor": "LED",
-        "name": "Led State"
+        "id": "GV10",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
       },
       {
         "id": "GV20",
@@ -4126,17 +4142,6 @@ DYNAMIC_NODEDEFS = [
           ]
         },
         {
-          "id": "SETATTRIB",
-          "name": "LED control",
-          "parameters": [
-            {
-              "id": "LEDCTRL",
-              "name": "LED control",
-              "editor": "LEDCTRL"
-            }
-          ]
-        },
-        {
           "id": "DELAYCTRL",
           "name": "Program Delays",
           "parameters": [
@@ -4149,6 +4154,17 @@ DYNAMIC_NODEDEFS = [
               "id": "offdelay",
               "name": "Off delay (0 if no delay)",
               "editor": "DELAYMIN"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
             }
           ]
         }
@@ -4185,29 +4201,14 @@ DYNAMIC_NODEDEFS = [
         "name": "Off Delay (min)"
       },
       {
-        "id": "GV5",
-        "editor": "POWERALERT",
-        "name": "Overload Alert"
-      },
-      {
-        "id": "GV6",
-        "editor": "POWERALERT",
-        "name": "High Load Alert"
-      },
-      {
-        "id": "GV7",
-        "editor": "POWERALERT",
-        "name": "Low Load Alert"
-      },
-      {
-        "id": "GV8",
-        "editor": "POWERALERT",
-        "name": "High Temperature Alert"
-      },
-      {
         "id": "GV9",
         "editor": "LED",
         "name": "Led State"
+      },
+      {
+        "id": "GV10",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
       },
       {
         "id": "GV20",
@@ -4300,6 +4301,17 @@ DYNAMIC_NODEDEFS = [
               "id": "LEDCTRL",
               "name": "LED control",
               "editor": "LEDCTRL"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
             }
           ]
         }
@@ -4346,6 +4358,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Led State"
       },
       {
+        "id": "GV10",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -4436,6 +4453,148 @@ DYNAMIC_NODEDEFS = [
               "id": "LEDCTRL",
               "name": "LED control",
               "editor": "LEDCTRL"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
+        }
+      ]
+    },
+    "links": {
+      "ctl": [],
+      "rsp": []
+    }
+  },
+  {
+    "id": "YOSWITCHNOLED",
+    "name": "YoLink Switch",
+    "icon": "Switch",
+    "properties": [
+      {
+        "id": "ST",
+        "editor": "SWSTATE",
+        "name": "Switch State"
+      },
+      {
+        "id": "GV0",
+        "editor": "SWSTATE",
+        "name": "Switch State (Legacy)"
+      },
+      {
+        "id": "GV1",
+        "editor": "DELAY",
+        "name": "On Delay (min)"
+      },
+      {
+        "id": "GV2",
+        "editor": "DELAY",
+        "name": "Off Delay (min)"
+      },
+      {
+        "id": "GV10",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
+        "id": "GV20",
+        "editor": "SUSPENDSTATE",
+        "name": "Connection State"
+      },
+      {
+        "id": "GV30",
+        "editor": "STATUS",
+        "name": "Online State"
+      },
+      {
+        "id": "TIME",
+        "editor": "UNIXTIME",
+        "name": "Last device update"
+      }
+    ],
+    "cmds": {
+      "sends": [
+        {
+          "id": "DON",
+          "name": "Switch On"
+        },
+        {
+          "id": "DOF",
+          "name": "Switch Off"
+        },
+        {
+          "id": "DFON",
+          "name": "Switch Fast On"
+        },
+        {
+          "id": "DFOF",
+          "name": "Switch Fast Off"
+        }
+      ],
+      "accepts": [
+        {
+          "id": "UPDATE",
+          "name": "Update Status"
+        },
+        {
+          "id": "DON",
+          "name": "Switch On"
+        },
+        {
+          "id": "DOF",
+          "name": "Switch Off"
+        },
+        {
+          "id": "DFON",
+          "name": "Switch Fast On"
+        },
+        {
+          "id": "DFOF",
+          "name": "Switch Fast Off"
+        },
+        {
+          "id": "SWCTRL",
+          "name": "Switch control",
+          "parameters": [
+            {
+              "id": "SWCTRL",
+              "name": "Switch control",
+              "editor": "SWCTRL"
+            }
+          ]
+        },
+        {
+          "id": "DELAYCTRL",
+          "name": "Program Delays",
+          "parameters": [
+            {
+              "id": "ondelay",
+              "name": "On delay (0 if no delay)",
+              "editor": "DELAYMIN"
+            },
+            {
+              "id": "offdelay",
+              "name": "Off delay (0 if no delay)",
+              "editor": "DELAYMIN"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
             }
           ]
         }
