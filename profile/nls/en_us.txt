@@ -1400,7 +1400,7 @@ retainmode-0=Off
 retainmode-1=Passive
 retainmode-2=Params Only
 retainmode-3=State Only
-retainmode-4=State & Params
+retainmode-4=State and Params
 
 # Missing editor NLS entries
 schindexM-98=Disabled

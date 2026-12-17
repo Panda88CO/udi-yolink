@@ -444,13 +444,16 @@ class TestSwitchCapabilitiesAndRetainUI(TestUdiYoSwitchBase):
 
             with patch.object(node, 'my_setDriver') as mock_drv:
                 node.set_retain_mode({'cmd': 'SETRETAIN', 'query': {'RETAINMODE.uom25': '4'}})
-                mock_drv.assert_any_call('GV10', 4, 25)
+                mock_drv.assert_any_call('GV10', 4, 25, force=True)
                 self.assertEqual(node.get_node_retain_mode(), 'all')
                 self.assertEqual(udiNodeState.load_node_state(node)['state']['power'], 'on')
 
                 node.set_retain_mode({'cmd': 'SETRETAIN', 'value': '0'})
-                mock_drv.assert_any_call('GV10', 0, 25)
+                mock_drv.assert_any_call('GV10', 0, 25, force=True)
                 self.assertEqual(node.get_node_retain_mode(), 'off')
+
+                node.update()
+                mock_drv.assert_any_call('GV10', 0, 25, force=True)
 
     def test_dynamic_profile_data_switch_definitions(self):
         from dynamic_profile_data import DYNAMIC_EDITORS, DYNAMIC_NODEDEFS

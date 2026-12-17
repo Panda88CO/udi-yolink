@@ -229,6 +229,7 @@ class udiYoSwitch(udi_interface.Node):
             if not self._has_retained_power_state():
                 self.my_setDriver('ST', 0)
             self.my_setDriver('GV20', 2)
+        self.my_setDriver('GV10', self.retain_mode_to_int(self.get_node_retain_mode()), 25, force=True)
         time.sleep(1)
         for key in range(0, self.nbr_keys):
             logging.debug(' {}'.format(key))
@@ -301,7 +302,7 @@ class udiYoSwitch(udi_interface.Node):
         record = self.load_node_state(driver_map=self._SWITCH_DRIVER_MAP)
         self._retained_state = record if isinstance(record, dict) else {}
         mode = self.get_node_retain_mode()
-        self.my_setDriver('GV10', self.retain_mode_to_int(mode), 25)
+        self.my_setDriver('GV10', self.retain_mode_to_int(mode), 25, force=True)
         if mode == 'off':
             return
 
@@ -855,7 +856,7 @@ class udiYoSwitch(udi_interface.Node):
         cached = getattr(self, '_retained_state_record', None)
         if isinstance(cached, dict):
             self._retained_state = cached
-        self.my_setDriver('GV10', self.retain_mode_to_int(saved_mode), 25)
+        self.my_setDriver('GV10', self.retain_mode_to_int(saved_mode), 25, force=True)
         if saved_mode != 'off':
             self.persist_state(force=True)
         logging.info(f'udiYoSwitch ({self.address}) retain mode set to {saved_mode}')
@@ -889,6 +890,7 @@ class udiYoSwitch(udi_interface.Node):
 
     def update(self, command = None):
         logging.info('udiYoSwitch Update Status')
+        self.my_setDriver('GV10', self.retain_mode_to_int(self.get_node_retain_mode()), 25, force=True)
         switch = self._get_switch('update')
         if switch is None:
             return

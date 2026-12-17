@@ -70,6 +70,20 @@ class TestDynamicProfileGeneration(unittest.TestCase):
         self.assertTrue(len(connect_ed.get('ranges', [])) > 0)
         self.assertIn('names', connect_ed['ranges'][0])
 
+        retain_ed = next((e for e in editors if e.get('id') == 'RETAINMODE'), None)
+        self.assertIsNotNone(retain_ed)
+        self.assertEqual(retain_ed['ranges'][0]['names'].get('4'), 'State and Params')
+
+        for ed in editors:
+            for r in ed.get('ranges', []):
+                for k, label in (r.get('names') or {}).items():
+                    for bad_ch in ('&', '<', '>'):
+                        self.assertNotIn(
+                            bad_ch,
+                            str(label),
+                            f"Editor {ed.get('id')} key {k} label {label!r} contains XML-unsafe char {bad_ch!r}",
+                        )
+
     def test_dynamic_nodedefs_content(self):
         nodedefs_unified = udiDynamicProfile.get_dynamic_profile_nodedefs(include_variants=False)
         self.assertEqual(len(nodedefs_unified), 59)

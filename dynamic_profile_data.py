@@ -1584,7 +1584,7 @@ DYNAMIC_EDITORS = [
           "1": "Passive",
           "2": "Params Only",
           "3": "State Only",
-          "4": "State & Params"
+          "4": "State and Params"
         }
       }
     ]
