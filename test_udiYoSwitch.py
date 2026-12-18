@@ -455,6 +455,21 @@ class TestSwitchCapabilitiesAndRetainUI(TestUdiYoSwitchBase):
                 node.update()
                 mock_drv.assert_any_call('GV10', 0, 25, force=True)
 
+    def test_refresh_retain_driver_and_updateData_syncs_gv10(self):
+        node, _, mock_switch = self.create_switch_node(model_name='YS5708', address='sw_sync_gv10')
+        with patch.object(node, 'my_setDriver') as mock_drv:
+            node.refresh_retain_driver()
+            mock_drv.assert_called_once_with('GV10', 1, 25, force=True)
+
+            mock_drv.reset_mock()
+            mock_switch.get_message_type.return_value = ('event', 'Report')
+            mock_switch.check_system_online.return_value = True
+            mock_switch.suspended = False
+            mock_switch.get_report_time.return_value = 1700000000
+            mock_switch.get_data.return_value = None
+            node.updateData()
+            mock_drv.assert_any_call('GV10', 1, 25, force=False)
+
     def test_dynamic_profile_data_switch_definitions(self):
         from dynamic_profile_data import DYNAMIC_EDITORS, DYNAMIC_NODEDEFS
 

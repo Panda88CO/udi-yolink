@@ -3,8 +3,8 @@
     {
       "title": "A NodeServer to allow integration of YoLink devices",
       "author": "Panda88CO",
-      "version": "1.8.91",
-      "date": "2026-12-16",
+      "version": "1.8.92",
+      "date": "2026-12-17",
       "source": "https://github.com/Panda88CO/udi-yolink",
       "license": "https://github.com/Panda88CO/udi-yolink/blob/main/LICENSE"
     }
@@ -16,8 +16,8 @@
   "install": "install.sh",
   "shortPoll": 60,
   "longPoll": 3600,
-  "profile_version": "1.8.91",
-  "version": "1.8.91",
+  "profile_version": "1.8.92",
+  "version": "1.8.92",
   "restart": true,
   "language": "python3",
   "description": "Nodeserver to allow integration of YoLink devices",

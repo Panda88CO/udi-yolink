@@ -464,6 +464,29 @@ class TestDeferredProfileLoading(unittest.TestCase):
         # Static profile upload should NOT be called when dynamic JSON update succeeds
         controller.poly.updateProfile.assert_not_called()
 
+    def test_update_dynamic_profile_refreshes_node_retain_driver_after_push(self):
+        events = []
+
+        class SwitchLikeNode:
+            id = 'YOSWITCH'
+            address = 'sw_post'
+
+            def refresh_retain_driver(self, force=True):
+                events.append(('refresh_retain_driver', force))
+
+        controller = MagicMock()
+        controller.poly = MagicMock()
+        controller.poly.getNodes.return_value = {'sw_post': SwitchLikeNode()}
+        controller.poly.updateJsonProfile.side_effect = lambda *_args, **_kwargs: events.append(('updateJsonProfile',))
+
+        udiDynamicProfile.update_dynamic_profile(controller)
+
+        self.assertIn(('updateJsonProfile',), events)
+        self.assertIn(('refresh_retain_driver', True), events)
+        last_push_idx = max(i for i, e in enumerate(events) if e[0] == 'updateJsonProfile')
+        refresh_idx = events.index(('refresh_retain_driver', True))
+        self.assertGreater(refresh_idx, last_push_idx)
+
     def test_update_dynamic_profile_fallback_on_json_error(self):
         controller = MagicMock()
         controller.poly = MagicMock()

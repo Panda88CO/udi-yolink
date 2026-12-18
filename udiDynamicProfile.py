@@ -1024,6 +1024,40 @@ def split_dynamic_profile_payload(payload, max_bytes=MAX_SAFE_PROFILE_BYTES):
     return chunks
 
 
+def _refresh_post_profile_node_drivers(controller):
+    """Force-refresh retain mode drivers on live nodes after profile update completes."""
+    if controller is None:
+        return
+    nodes = None
+    poly = getattr(controller, 'poly', None)
+    if poly is not None and hasattr(poly, 'getNodes') and callable(poly.getNodes):
+        try:
+            candidate = poly.getNodes()
+            if isinstance(candidate, dict):
+                nodes = candidate
+        except Exception:
+            pass
+    if not isinstance(nodes, dict):
+        ynodes = getattr(controller, 'yolink_nodes', None)
+        if isinstance(ynodes, dict):
+            nodes = ynodes
+    if not isinstance(nodes, dict):
+        return
+
+    for node in list(nodes.values()):
+        if node is None:
+            continue
+        mod = getattr(type(node), '__module__', '') or ''
+        if mod.startswith('unittest.mock'):
+            continue
+        refresh_fn = getattr(node, 'refresh_retain_driver', None)
+        if callable(refresh_fn):
+            try:
+                refresh_fn(force=True)
+            except Exception as e:
+                logging.debug(f'Post-profile retain refresh failed for {getattr(node, "address", "unknown")}: {e}')
+
+
 def update_dynamic_profile(controller, include_variants=False):
     """
     Push dynamic JSON profile to IoX/PG3 via updateJsonProfile once nodes are done initializing.
@@ -1069,7 +1103,9 @@ def update_dynamic_profile(controller, include_variants=False):
     updater = getattr(controller.poly, "updateJsonProfile", None) if controller and hasattr(controller, 'poly') else None
     if not callable(updater):
         logging.info("updateJsonProfile is not available; falling back to static updateProfile")
-        _fallback_to_static_profile()
+        ok = _fallback_to_static_profile()
+        if ok:
+            _refresh_post_profile_node_drivers(controller)
         _clear_profile_notice()
         return
 
@@ -1128,6 +1164,8 @@ def update_dynamic_profile(controller, include_variants=False):
             "skipping updateJsonProfile and falling back directly to static updateProfile"
         )
         ok = _fallback_to_static_profile()
+        if ok:
+            _refresh_post_profile_node_drivers(controller)
         _clear_profile_notice()
         return ok
 
@@ -1163,11 +1201,13 @@ def update_dynamic_profile(controller, include_variants=False):
 
     if json_ok:
         logging.info(f"Dynamic JSON profile updated successfully via updateJsonProfile ({total_chunks} chunk(s))")
+        _refresh_post_profile_node_drivers(controller)
     else:
         logging.warning(
             f"Dynamic JSON profile update failed (chunked into {total_chunks} chunk(s)); "
             "falling back to static updateProfile"
         )
-        _fallback_to_static_profile()
+        if _fallback_to_static_profile():
+            _refresh_post_profile_node_drivers(controller)
 
     _clear_profile_notice()

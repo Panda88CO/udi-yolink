@@ -229,7 +229,7 @@ class udiYoSwitch(udi_interface.Node):
             if not self._has_retained_power_state():
                 self.my_setDriver('ST', 0)
             self.my_setDriver('GV20', 2)
-        self.my_setDriver('GV10', self.retain_mode_to_int(self.get_node_retain_mode()), 25, force=True)
+        self.refresh_retain_driver(force=True)
         time.sleep(1)
         for key in range(0, self.nbr_keys):
             logging.debug(' {}'.format(key))
@@ -298,12 +298,16 @@ class udiYoSwitch(udi_interface.Node):
         state = self._retained_state.get('state', {}) if isinstance(self._retained_state, dict) else {}
         return state.get('power') in ('on', 'off')
 
+    def refresh_retain_driver(self, force=True):
+        """Report GV10 retain mode to IoX/eisy-ui with UOM 25."""
+        mode = self.get_node_retain_mode()
+        self.my_setDriver('GV10', self.retain_mode_to_int(mode), 25, force=force)
+
     def _load_and_restore_retained_state(self):
         record = self.load_node_state(driver_map=self._SWITCH_DRIVER_MAP)
         self._retained_state = record if isinstance(record, dict) else {}
-        mode = self.get_node_retain_mode()
-        self.my_setDriver('GV10', self.retain_mode_to_int(mode), 25, force=True)
-        if mode == 'off':
+        self.refresh_retain_driver(force=True)
+        if self.get_node_retain_mode() == 'off':
             return
 
         params = self._retained_state.get('params', {})
@@ -485,6 +489,7 @@ class udiYoSwitch(udi_interface.Node):
                 logging.debug('updateData - message type: {}'.format(message_type))
                 unix_time = switch.get_report_time('reportAt')
                 self.my_setDriver('TIME', unix_time, 151)
+                self.refresh_retain_driver(force=False)
 
                 if switch.check_system_online():
                     recovered_from_offline = self._was_offline
@@ -856,7 +861,7 @@ class udiYoSwitch(udi_interface.Node):
         cached = getattr(self, '_retained_state_record', None)
         if isinstance(cached, dict):
             self._retained_state = cached
-        self.my_setDriver('GV10', self.retain_mode_to_int(saved_mode), 25, force=True)
+        self.refresh_retain_driver(force=True)
         if saved_mode != 'off':
             self.persist_state(force=True)
         logging.info(f'udiYoSwitch ({self.address}) retain mode set to {saved_mode}')
@@ -890,7 +895,7 @@ class udiYoSwitch(udi_interface.Node):
 
     def update(self, command = None):
         logging.info('udiYoSwitch Update Status')
-        self.my_setDriver('GV10', self.retain_mode_to_int(self.get_node_retain_mode()), 25, force=True)
+        self.refresh_retain_driver(force=True)
         switch = self._get_switch('update')
         if switch is None:
             return
