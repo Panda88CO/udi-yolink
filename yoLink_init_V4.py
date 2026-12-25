@@ -280,6 +280,8 @@ class YoLinkInitPAC(object):
         yoAccess._connect_event = Event()
         yoAccess._last_connect_rc = None
         yoAccess.last_auth_error = None
+        yoAccess._token_monitor_thread = None
+        yoAccess._retry_thread = None
         yoAccess._local_auth_modes = list(_LOCAL_AUTH_MODES)
         yoAccess._local_auth_mode_idx = 0
         yoAccess._local_auth_verified = False
@@ -453,7 +455,7 @@ class YoLinkInitPAC(object):
             yoAccess.stop_queues = False    
             yoAccess.start_retry_queue()
             if not yoAccess.STOP.is_set():
-                yoAccess._token_monitor_thread = Thread(target=yoAccess._token_monitor, daemon=True)
+                yoAccess._token_monitor_thread = Thread(target=yoAccess._token_monitor, name='YoLinkTokenMonitor', daemon=True)
                 yoAccess._token_monitor_thread.start()
   
             #yoAccess.connectionMonitorThread.start()
@@ -1715,7 +1717,8 @@ class YoLinkInitPAC(object):
 
     def start_retry_queue(yoAccess, ):
         logging.debug('Starting Retry Queue checking')
-        retryThread = Thread(target = yoAccess.check_retry_queue, daemon=True)
+        retryThread = Thread(target = yoAccess.check_retry_queue, name='YoLinkRetryQueue', daemon=True)
+        yoAccess._retry_thread = retryThread
         retryThread.start()
 
     def _retry_key(yoAccess, data):

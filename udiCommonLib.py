@@ -845,7 +845,15 @@ def saveNodeNames(self):
 
 
 def systemPoll (self, polltype):
-    if self.pollStart:
+    self._last_pg3_activity_ts = time.monotonic()
+    if not self.pollStart:
+        return
+    mark_start = getattr(self, '_mark_poll_start', None)
+    mark_progress = getattr(self, '_mark_poll_progress', None)
+    mark_end = getattr(self, '_mark_poll_end', None)
+    if callable(mark_start):
+        mark_start(polltype)
+    try:
         logging.debug('System Poll executing: {}'.format(polltype))
         if self.yoAccess.online:
             self.updateEpochTime()
@@ -865,6 +873,8 @@ def systemPoll (self, polltype):
                     # when child nodes are created during polling (e.g. udiYoSwitch creating udiRemoteKey)
                     nodes_snapshot = list(self.yolink_nodes.keys())
                     for nde in nodes_snapshot:
+                        if callable(mark_progress):
+                            mark_progress()
                         if nde not in self.yolink_nodes:
                             # Node was removed between snapshot and iteration
                             continue
@@ -895,6 +905,8 @@ def systemPoll (self, polltype):
                 # Take a snapshot to avoid "dictionary changed size during iteration" errors
                 nodes_snapshot = list(self.yolink_nodes.keys())
                 for nde in nodes_snapshot:
+                    if callable(mark_progress):
+                        mark_progress()
                     if nde not in self.yolink_nodes:
                         # Node was removed between snapshot and iteration
                         continue
@@ -914,6 +926,9 @@ def systemPoll (self, polltype):
                         #time.sleep(node_ready_poll)  # need to limit calls to 100 per  5 min - using 4 to allow other calls
         #else:
         #    self.my_setDriver('ST', 0)
+    finally:
+        if callable(mark_end):
+            mark_end()
             
 
 

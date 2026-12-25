@@ -1837,7 +1837,12 @@ DYNAMIC_NODEDEFS = [
           "name": "Heart Beat Off"
         }
       ],
-      "accepts": []
+      "accepts": [
+        {
+          "id": "RESTART",
+          "name": "Restart Plugin"
+        }
+      ]
     },
     "links": {
       "ctl": [],

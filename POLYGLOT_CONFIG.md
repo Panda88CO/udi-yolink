@@ -66,6 +66,7 @@ In your browser, open the Polyglot (PG3/PG3x) dashboard:
 | **`NBR_TTS`** | Optional | `0` | Number of SpeakerHub Text-to-Speech message slots to allocate (1–10). Saving this automatically generates the matching `TTS0`–`TTS<n-1>` input parameter fields. |
 | **`GARAGE_TRAVEL_TIME`** | Optional | `15` | Garage door travel time in seconds (1–60) for open/close motion tracking. Can be set directly on the garage node in IoX via **Set Travel Time** (`SET_TIME`), or via configuration parameter `GARAGE_TRAVEL_TIME_<address>` / `GARAGE_TRAVEL_TIME`. |
 | **`GARAGE_SENSOR`** | Optional | Auto | Paired DoorSensor address, deviceId, or name. Automatically discovered via YoLink kit pairing (`parentDeviceId`), name matching, or single sensor fallback. |
+| **`WATCHDOG_TIMEOUT`** | Optional | Auto | Seconds without PG3x poll activity before the self-healing watchdog restarts the plugin (`0` = disabled). When omitted, defaults to `max(3 * shortPoll, 900)`. |
 
 3. Click **Save Changes** and **Restart** the node server.
    - *Note*: On initial setup, allow 1–2 minutes for all devices to synchronize completely.
@@ -93,3 +94,4 @@ In your browser, open the Polyglot (PG3/PG3x) dashboard:
   - External door openings/closings (e.g. wall switch or car remote) are detected in real time by the paired sensor, automatically updating door state and travel timers.
 - **Dynamic Profile Updates & Schema Integrity**: Device profiles and custom unit labels are automatically registered upon startup. Profiles adhere strictly to IoX XML and dynamic JSON schemas, ensuring valid command handling and clean status formatting. Large installations benefit from compact payload serialization and automated static fallback.
 - **Offline Notices & Retry Queue**: Devices reporting offline or busy are highlighted with dashboard notices and automatically retried by the background queue.
+- **Restart Command & Watchdog**: The `YoLink Setup` controller node provides a **Restart Plugin** (`RESTART`) command callable from the Admin Console, `eisy-ui`, or IoX Programs. A built-in self-healing watchdog restarts the plugin (capped at 3 restarts/hour) if a poll hangs, a YoLink background worker thread dies, or PG3x polls stop arriving (configurable via `WATCHDOG_TIMEOUT`).

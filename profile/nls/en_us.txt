@@ -6,6 +6,7 @@ ST-nlssetup-ST-NAME=Node Server
 ST-nlssetup-TIME-NAME=LastPoll Time
 CMD-nlssetup-DON-NAME=Heart Beat On
 CMD-nlssetup-DOF-NAME=Heart Beat Off
+CMD-nlssetup-RESTART-NAME=Restart Plugin
 
 
 

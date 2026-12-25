@@ -25,6 +25,7 @@ except ImportError:
 
 from udiCommonLib import version
 from udiYolinkLib import save_all_node_states
+from udiWatchdog import YoLinkWatchdogMixin
 
 
 def _summarize_devices_for_log(device_list):
@@ -42,7 +43,7 @@ def _summarize_devices_for_log(device_list):
     return {'count': len(devices), 'devices': devices}
 
 
-class YoLinkSetup (udi_interface.Node):
+class YoLinkSetup (udi_interface.Node, YoLinkWatchdogMixin):
     from udiYolinkLib import my_setDriver, node_queue, wait_for_node_done, updateEpochTime, convert_temp_unit, convert_water_unit, apply_profile_driver_names
     from udiCommonLib import systemPoll, addNodes, heartbeat, checkNodes, handleLevelChange, saveNodeNames, sync_tts_parameters
 
@@ -63,7 +64,7 @@ class YoLinkSetup (udi_interface.Node):
         self.TTSstr = 'TTS'
         self.nbr_API_calls = 19
         self.nbr_dev_API_calls = 5
-        self.supportParams = ['YOLINKV2_URL', 'TOKEN_URL','MQTT_URL', 'MQTT_PORT', 'UAID', 'SECRET_KEY', 'NBR_TTS', 'TEMP_UNIT', 'NODE_READY_POLL_SEC', 'GARAGE_TRAVEL_TIME', 'GARAGE_SENSOR' ]
+        self.supportParams = ['YOLINKV2_URL', 'TOKEN_URL','MQTT_URL', 'MQTT_PORT', 'UAID', 'SECRET_KEY', 'NBR_TTS', 'TEMP_UNIT', 'NODE_READY_POLL_SEC', 'GARAGE_TRAVEL_TIME', 'GARAGE_SENSOR', 'WATCHDOG_TIMEOUT' ]
         self.node_ready_poll_seconds = 0.2
         self.yolinkURL = 'https://api.yosmart.com/openApi'
         self.yolinkV2URL = 'https://api.yosmart.com/open/yolink/v2/api' 
@@ -75,6 +76,7 @@ class YoLinkSetup (udi_interface.Node):
         self._schedule_refresh_retry_stop = False
         self._schedule_refresh_retry_interval_sec = 30
         self._schedule_refresh_retry_max_interval_sec = 3600
+        self._init_watchdog_state()
 
         
         #logging.setLevel(10)
@@ -225,6 +227,7 @@ class YoLinkSetup (udi_interface.Node):
             self.my_setDriver('GV1', 1)
             self.deviceList = self.addNodes(self.deviceList)
             self.remove_legacy_node_name_params()
+            self._start_watchdog()
             # Defer non-critical schedule refreshes to avoid startup API bursts
             # Run in background so node server can continue initializing
             try:
@@ -245,6 +248,7 @@ class YoLinkSetup (udi_interface.Node):
 
     
     def stop(self):
+        self._stop_watchdog()
         driver_ready = getattr(self, 'nodeDefineDone', False) and getattr(self, 'node', None) is not None
         try:
             logging.info('Stop Called:')
@@ -264,6 +268,7 @@ class YoLinkSetup (udi_interface.Node):
             exit()
         except Exception as e:
             logging.error(f'Stop Exception : {e}')
+            self._stop_watchdog()
             self._schedule_refresh_retry_stop = True
             try:
                 self.saveNodeNames()
@@ -579,7 +584,7 @@ class YoLinkSetup (udi_interface.Node):
 
     id = 'SETUP'
     commands = {
-                #'EPOCHTIME': updateEpochTime,
+                'RESTART': YoLinkWatchdogMixin.restart,
                 }
 
     drivers = [

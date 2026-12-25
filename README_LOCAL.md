@@ -76,6 +76,7 @@ In your browser, open the Polyglot (PG3/PG3x) dashboard:
 | **`NBR_TTS`** | Optional | `0` | Number of SpeakerHub Text-to-Speech message slots to allocate (1–10). Saving this automatically generates the matching `TTS0`–`TTS<n-1>` input parameter fields. |
 | **`GARAGE_TRAVEL_TIME`** | Optional | `15` | Garage door travel time in seconds (1–60) for open/close motion tracking. Can be set directly on the garage node in IoX via **Set Travel Time** (`SET_TIME`), or via configuration parameter `GARAGE_TRAVEL_TIME_<address>` / `GARAGE_TRAVEL_TIME`. |
 | **`GARAGE_SENSOR`** | Optional | Auto | Paired DoorSensor address, deviceId, or name. Automatically discovered via YoLink kit pairing (`parentDeviceId`), name matching, or single sensor fallback. |
+| **`WATCHDOG_TIMEOUT`** | Optional | Auto | Seconds without PG3x poll activity before the self-healing watchdog restarts the plugin (`0` = disabled). When omitted, defaults to `max(3 * shortPoll, 900)`. |
 
 3. Click **Save Changes** and **Restart** the node server.
 
@@ -112,3 +113,4 @@ The node server uses modern **Dynamic JSON Profiles** to push editor and node de
 - **Relay vs Switch Compatibility**:
   - Relay modules (`YS5706`, `YS5716`) are automatically distinguished from smart wall switches (`YS5705`, `YS5708`, `YS5709`). Unsupported backlight LED attribute queries (`setDeviceAttributes`) are skipped on relays to prevent connection timeout errors.
 - **Device Status & Reports**: The node server reports the latest report time and battery/connection health for each device.
+- **Restart Command & Watchdog**: The `YoLink Setup` controller node provides a **Restart Plugin** (`RESTART`) command callable from the Admin Console, `eisy-ui`, or IoX Programs. A built-in self-healing watchdog restarts the plugin (capped at 3 restarts/hour) if a poll hangs, a YoLink background worker thread dies, or PG3x polls stop arriving (configurable via `WATCHDOG_TIMEOUT`).

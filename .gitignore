@@ -85,4 +85,5 @@ udiCommonLib-AMDMini1.py
 profile_payload_*.json
 *.gz
 state/
+.watchdog_restarts.json
 

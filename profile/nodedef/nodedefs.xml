@@ -11,6 +11,9 @@
             <cmd id="DON" /> 
             <cmd id="DOF" /> 
          </sends>
+         <accepts>
+            <cmd id="RESTART" />
+         </accepts>
       </cmds>
    </nodeDef> 
    <nodeDef id="YOSCHEDULESEC" nls="nlsschedule">
