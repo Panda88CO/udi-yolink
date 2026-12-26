@@ -24,18 +24,44 @@ from udiYoSchedule import udiYoSchedule
 
 
 class udiYoOutlet(udi_interface.Node):
-    from udiYolinkLib import my_setDriver, start_done, configDoneHandler,  prep_schedule, activate_schedule, update_schedule_data, node_queue, wait_for_node_done, bool2ISY, checkNameSync, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online
+    from udiYolinkLib import (
+        my_setDriver, start_done, configDoneHandler, prep_schedule,
+        activate_schedule, update_schedule_data, node_queue,
+        wait_for_node_done, bool2ISY, checkNameSync,
+        apply_profile_driver_names, set_offline_notice, clear_offline_notice,
+        wait_for_device_online, init_retain_tracking, has_retained_driver,
+        refresh_retain_driver, load_and_restore_retained_state, persist_state,
+        set_retain_mode, apply_retained_state, handle_retained_recovery,
+    )
     id = 'YOOUTLET'
-    '''
-       drivers = [
-            'GV0' = Outlet State
-            'GV1' = OnDelay
-            'GV2' = OffDelay
-            'GV3' = Power
-            'GV4' = Energy
-            'GV5' = Online
-            ]
-    ''' 
+
+    _RETAIN_DRIVER_MAP = {
+        'ST': {
+            'section': 'state',
+            'key': 'power',
+            'uom': 25,
+            'transform': lambda v: 'on' if int(v) == 1 else ('off' if int(v) == 0 else None),
+        },
+        'GV0': {
+            'section': 'state',
+            'key': 'power',
+            'uom': 25,
+            'transform': lambda v: 'on' if int(v) == 1 else ('off' if int(v) == 0 else None),
+        },
+        'GV1': {
+            'section': 'params',
+            'key': 'on_delay',
+            'uom': 57,
+            'transform': lambda v: max(0, int(round(float(v) / 60.0))),
+        },
+        'GV2': {
+            'section': 'params',
+            'key': 'off_delay',
+            'uom': 57,
+            'transform': lambda v: max(0, int(round(float(v) / 60.0))),
+        },
+    }
+
     drivers = [
             {'driver': 'GV0', 'value': 99, 'uom': 25, 'name': 'Outlet State (Legacy)'},
             {'driver': 'GV1', 'value': 0, 'uom': 57, 'name': 'On Delay Remaining'}, 
@@ -46,6 +72,7 @@ class udiYoOutlet(udi_interface.Node):
             {'driver': 'GV6', 'value': 99, 'uom': 25, 'name': 'High Load Alert'},
             {'driver': 'GV7', 'value': 99, 'uom': 25, 'name': 'Low Load Alert'},
             {'driver': 'GV8', 'value': 99, 'uom': 25, 'name': 'High Temperature Alert'},
+            {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
 
             #{'driver': 'GV13', 'value': 0, 'uom': 25}, #Schedule index/no
             #{'driver': 'GV14', 'value': 99, 'uom': 25}, # Active
@@ -96,6 +123,7 @@ class udiYoOutlet(udi_interface.Node):
         self.timer_expires = 0
         self.onDelay = 0
         self.offDelay = 0
+        self.init_retain_tracking()
         self.scheduleSupport = True
         #self.schedule_selected = None
         self.poly = polyglot
@@ -110,6 +138,7 @@ class udiYoOutlet(udi_interface.Node):
         self.poly.addNode(self, conn_status = None, rename = True)
         self.wait_for_node_done()
         self.node = self.poly.getNode(address)
+        self.load_and_restore_retained_state()
         #self.my_setDriver('GV30', 1)
         self.adr_list = []
         self.adr_list.append(address)
@@ -137,12 +166,16 @@ class udiYoOutlet(udi_interface.Node):
         time.sleep(2)
         if self.yoOutlet.check_system_online():
             self.clear_offline_notice()
+            self.apply_retained_state(reason='startup')
         else:
             logging.warning(f'Device {self.name} is offline at start')
+            self._was_offline = True
             self.set_offline_notice()
             self.my_setDriver('GV30', 0)
-            self.my_setDriver('ST', 0)
+            if not self.has_retained_driver('ST'):
+                self.my_setDriver('ST', 0)
             self.my_setDriver('GV20', 2)
+        self.refresh_retain_driver(force=True)
         self.start_done()
 
     def create_schedule_nodes(self):
@@ -154,12 +187,72 @@ class udiYoOutlet(udi_interface.Node):
 
     def stop (self):
         logging.info('Stop udiYoOutlet')
+        self.persist_state(force=True)
         self.my_setDriver('GV30', 0)
         outlet = self.yoOutlet
         if outlet is not None:
             outlet.shut_down()
         #if self.node:
         #    self.poly.delNode(self.node.address)
+
+    def _normalize_binary_state(self, state):
+        if not isinstance(state, str):
+            return None
+        state_l = state.lower()
+        if state_l in ['on', 'open']:
+            return 'on'
+        if state_l in ['off', 'closed', 'close']:
+            return 'off'
+        return None
+
+    def _restore_retained_attrs(self, state, params):
+        if isinstance(params.get('on_delay'), int) and params['on_delay'] >= 0:
+            self.onDelay = params['on_delay']
+        if isinstance(params.get('off_delay'), int) and params['off_delay'] >= 0:
+            self.offDelay = params['off_delay']
+        if state.get('power') in ('on', 'off'):
+            self.last_state = 'open' if state['power'] == 'on' else 'closed'
+
+    def _collect_retain_snapshot(self, power=None, on_delay=None, off_delay=None):
+        norm_power = self._normalize_binary_state(power) if power is not None else self._normalize_binary_state(self.last_state)
+        on_d = on_delay if isinstance(on_delay, int) and on_delay >= 0 else self.onDelay
+        off_d = off_delay if isinstance(off_delay, int) and off_delay >= 0 else self.offDelay
+        state_payload = {}
+        params_payload = {}
+        extra_drivers = {}
+        if norm_power in ('on', 'off'):
+            state_payload['power'] = norm_power
+            val = 1 if norm_power == 'on' else 0
+            extra_drivers['ST'] = {'value': val, 'uom': 25}
+            extra_drivers['GV0'] = {'value': val, 'uom': 25}
+        if isinstance(on_d, int) and on_d >= 0:
+            params_payload['on_delay'] = on_d
+            extra_drivers['GV1'] = {'value': on_d * 60, 'uom': 57}
+        if isinstance(off_d, int) and off_d >= 0:
+            params_payload['off_delay'] = off_d
+            extra_drivers['GV2'] = {'value': off_d * 60, 'uom': 57}
+        return state_payload, params_payload, extra_drivers
+
+    def _detect_power_blink(self, outlet, mode, retained):
+        if mode not in ('state', 'all') or not isinstance(retained, dict):
+            return False
+        tp = retained.get('state', {}).get('power')
+        live = self._normalize_binary_state(outlet.get_data('state'))
+        return tp in ('on', 'off') and live in ('on', 'off') and live != tp
+
+    def _reconcile_retained_state(self, mode, state, params, reason):
+        if mode not in ('state', 'all'):
+            return []
+        outlet = self._get_outlet('_reconcile_retained_state')
+        if outlet is None or not outlet.check_system_online():
+            return []
+        target_power = state.get('power')
+        if target_power in ('on', 'off'):
+            live_power = self._normalize_binary_state(outlet.get_data('state'))
+            if live_power != target_power:
+                outlet.setState('open' if target_power == 'on' else 'closed')
+                return [f'power={target_power}']
+        return []
 
     def _get_outlet(self, caller):
         if self.yoOutlet is None:
@@ -209,7 +302,11 @@ class udiYoOutlet(udi_interface.Node):
                 unix_time = outlet.get_report_time('time')
                 logging.debug(f'unix time {unix_time}')
                 self.my_setDriver('TIME', unix_time, 151)
-                if outlet.check_system_online(): 
+                self.refresh_retain_driver(force=False)
+                if outlet.check_system_online():
+                    skip_persist = self.handle_retained_recovery(
+                        outlet, message_type, message_action, check_blink=True
+                    )
                     self.my_setDriver('GV30',1)
                     state = str(outlet.get_data('state'))
                     logging.debug('Outlet Online State : {} '. format(state))
@@ -224,7 +321,8 @@ class udiYoOutlet(udi_interface.Node):
                         state = 'closed'
                     #else:
                     #    self.my_setDriver('GV0', 99)
-                    self.last_state = state           
+                    if not skip_persist:
+                        self.last_state = state           
                         
 
                     if self.powerSupported: 
@@ -251,8 +349,10 @@ class udiYoOutlet(udi_interface.Node):
                         self.my_setDriver('GV20', 1)
                     else:
                         self.my_setDriver('GV20', 0)
+                    if not skip_persist:
+                        self.persist_state(power=self._normalize_binary_state(state))
                 else:
-
+                    self._was_offline = True
                     self.my_setDriver('GV30',0)
                     self.my_setDriver('GV20', 2)
 
@@ -298,6 +398,8 @@ class udiYoOutlet(udi_interface.Node):
         if outlet is None:
             return
         outlet.setState('open')
+        self.last_state = 'open'
+        self.persist_state(power='on')
 
     def set_outlet_off(self, command = None):
         logging.info('udiYoOutlet set_outlet_off')
@@ -305,6 +407,8 @@ class udiYoOutlet(udi_interface.Node):
         if outlet is None:
             return
         outlet.setState('closed')
+        self.last_state = 'closed'
+        self.persist_state(power='off')
 
 
 
@@ -318,20 +422,29 @@ class udiYoOutlet(udi_interface.Node):
         ctrl = int(command.get('value'))
         if ctrl == 1:
             outlet.setState('open')
+            self.last_state = 'open'
+            self.persist_state(power='on')
         elif ctrl == 0:
             outlet.setState('closed')
+            self.last_state = 'closed'
+            self.persist_state(power='off')
         elif ctrl == 2: #toggle
             state = str(outlet.get_data('state')) 
             if state == 'open':
                 outlet.setState('closed')
+                self.last_state = 'closed'
+                self.persist_state(power='off')
             elif state == 'closed':
                 outlet.setState('open')
+                self.last_state = 'open'
+                self.persist_state(power='on')
         elif ctrl == 5:
             logging.info('outletControl set Delays Executed: {} {}'.format(self.onDelay, self.offDelay))
             #self.yolink.setMultiOutDelay(self.port, self.onDelay, self.offDelay)
             self.my_setDriver('GV1', self.onDelay * 60)
             self.my_setDriver('GV2', self.offDelay * 60 )
             outlet.setDelayList([{'on':self.onDelay, 'off':self.offDelay}]) 
+            self.persist_state(on_delay=self.onDelay, off_delay=self.offDelay)
 
 
             #Unknown remains unknown
@@ -340,6 +453,7 @@ class udiYoOutlet(udi_interface.Node):
     def prepOnDelay(self, command ):
         self.onDelay =int(command.get('value'))
         logging.info('udiYoOutlet prepOnDelay {}'.format(self.onDelay))
+        self.persist_state(on_delay=self.onDelay)
         #self.yoOutlet.setOnDelay(delay)
         #self.my_setDriver('GV1', self.onDelay*60)
 
@@ -347,11 +461,13 @@ class udiYoOutlet(udi_interface.Node):
 
         self.offDelay =int(command.get('value'))
         logging.info('udiYoOutlet prefOffDelay Executed {}'.format(self.offDelay ))
+        self.persist_state(off_delay=self.offDelay)
         #self.yoOutlet.setOffDelay(delay)
         #self.my_setDriver('GV2', self.offDelay*60)
 
     def update(self, command = None):
         logging.info('Update Status Executed')
+        self.refresh_retain_driver(force=True)
         outlet = self._get_outlet('update')
         if outlet is None:
             return
@@ -368,6 +484,7 @@ class udiYoOutlet(udi_interface.Node):
         self.my_setDriver('GV1', self.onDelay * 60)
         self.my_setDriver('GV2', self.offDelay * 60 )
         outlet.setDelayList([{'on':self.onDelay, 'off':self.offDelay}]) 
+        self.persist_state(on_delay=self.onDelay, off_delay=self.offDelay)
 
 
     '''
@@ -399,6 +516,7 @@ class udiYoOutlet(udi_interface.Node):
                 #'ONDELAY'       : prepOnDelay,
                 #'OFFDELAY'      : prepOffDelay,
                 'DELAYCTRL'    : program_delays, 
+                'SETRETAIN'    : set_retain_mode,
                 #'LOOKUPSCH'    : lookup_schedule,
                 #'DEFINESCH'    : define_schedule,
                 #'CTRLSCH'      : control_schedule,

@@ -56,6 +56,8 @@ class MockPolyglot:
 
     def __init__(self):
         self.nodes = {}
+        self.customData = {}
+        self.customParams = {}
         self.Notices = MagicMock()
         self.Notices.delete = MagicMock()
         self.POLL = 'poll'
@@ -67,6 +69,15 @@ class MockPolyglot:
         self.LOGLEVEL = 'loglevel'
         self.CUSTOMPARAMS = 'customparams'
         self.DISCOVER = 'discover'
+
+    def getCustomParams(self):
+        return self.customParams
+
+    def db_getNodeDrivers(self, addr):
+        return []
+
+    def db_getNodeDriver(self, addr, drv):
+        return None
 
     def getValidAddress(self, addr):
         return str(addr)[:14].lower()
@@ -134,6 +145,13 @@ def create_test_node(node_class, model_name='YS5008', dev_type='WaterMeterContro
     """
     Factory helper to instantiate any udiYo*.py node class in a fully non-blocking test environment.
     """
+    if address == 'test_addr':
+        state_file = os.path.join('state', f'{address}.json')
+        if os.path.exists(state_file):
+            try:
+                os.remove(state_file)
+            except OSError:
+                pass
     poly = MockPolyglot()
     yo_access = MockYoAccess(temp_unit=temp_unit, water_unit=water_unit)
     dev_info = {

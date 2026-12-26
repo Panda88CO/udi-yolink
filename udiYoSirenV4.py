@@ -22,23 +22,24 @@ from yolinkSirenV3 import YoLinkSiren
 
 
 class udiYoSiren(udi_interface.Node):
-    from udiYolinkLib import my_setDriver, start_done, configDoneHandler,  node_queue, wait_for_node_done, checkNameSync, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online, runCmd
+    from udiYolinkLib import (
+        my_setDriver, start_done, configDoneHandler, node_queue,
+        wait_for_node_done, checkNameSync, apply_profile_driver_names,
+        set_offline_notice, clear_offline_notice, wait_for_device_online,
+        runCmd, init_retain_tracking, has_retained_driver,
+        refresh_retain_driver, load_and_restore_retained_state, persist_state,
+        set_retain_mode, apply_retained_state,
+    )
 
     id = 'YOSIREN'
-    '''
-       drivers = [
-            'GV0' = Siren State
-            'GV1' = Alarm Duration
-            'GV2' = BatteryLevel
-            'ST' = Online
-            ]
-    '''  #Needs update 
+
     drivers = [
             {'driver': 'ST', 'value': 0, 'uom': 25, 'name': 'Siren State'},
             {'driver': 'GV0', 'value': 99, 'uom': 25, 'name': 'Siren State (Legacy)'},
             {'driver': 'GV1', 'value': 0, 'uom': 58, 'name': 'Siren Duration'}, # seconds
             {'driver': 'GV2', 'value': 99, 'uom': 25, 'name': 'Supply State'},
             {'driver': 'GV3', 'value': 99, 'uom': 25, 'name': 'Sound Level'},
+            {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
 
             {'driver': 'GV20', 'value': 99, 'uom': 25, 'name': 'Connection State'},
             {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},
@@ -65,6 +66,7 @@ class udiYoSiren(udi_interface.Node):
         self.timer_update = 5
         self.timer_expires = 0
         self.sirenState = 99 # needed as class c device - keep value until online again 
+        self.init_retain_tracking()
         model = str(deviceInfo['modelName'][:6])        
         self.soundLevelSupport = model in ['YS7103']      
         #
@@ -78,6 +80,7 @@ class udiYoSiren(udi_interface.Node):
         self.poly.addNode(self, conn_status = None, rename = True)
         self.wait_for_node_done()
         self.node = self.poly.getNode(address)
+        self.load_and_restore_retained_state()
         self.adr_list = []
         self.adr_list.append(address)
         self.node_ready = True
@@ -105,15 +108,19 @@ class udiYoSiren(udi_interface.Node):
             self.clear_offline_notice()
         else:
             logging.warning(f'Device {self.name} is offline at start')
+            self._was_offline = True
             self.set_offline_notice()
             self.my_setDriver('GV30', 0)
-            self.my_setDriver('ST', 0)
+            if not self.has_retained_driver('ST'):
+                self.my_setDriver('ST', 0)
             self.my_setDriver('GV20', 2)
+        self.refresh_retain_driver(force=True)
         self.start_done()
 
         
     def stop (self):
         logging.info('Stop udiYoSiren')
+        self.persist_state(force=True)
         self.my_setDriver('GV30', 0, True, True)
         siren = self.yoSiren
         if siren is not None:
@@ -162,6 +169,7 @@ class udiYoSiren(udi_interface.Node):
             message_action = message_info[1] # if event some data may not be updated 
             unix_time = siren.get_report_time('reportAt')
             self.my_setDriver('TIME', unix_time, 151)
+            self.refresh_retain_driver(force=False)
             state_list = ['normal', 'alert', 'off']
             if siren.check_system_online():
                 state =  siren.get_data('state')
@@ -210,8 +218,9 @@ class udiYoSiren(udi_interface.Node):
                     self.my_setDriver('GV20', 1, True, True)
                 else:
                     self.my_setDriver('GV20', 0)
+                self.persist_state()
             else:
-                
+                self._was_offline = True
                 self.node.my_setDriver('GV30', 0)
                 self.node.my_setDriver('GV20', 2)
                 
@@ -237,12 +246,14 @@ class udiYoSiren(udi_interface.Node):
         else:
             siren.setState('off')
             self.sirenState  = 0
+        self.persist_state()
 
 
 
 
     def update(self, command = None):
         logging.info('Update Status Executed')
+        self.refresh_retain_driver(force=True)
         siren = self._get_siren('update')
         if siren is None:
             return
@@ -253,6 +264,7 @@ class udiYoSiren(udi_interface.Node):
     commands = {
                 'UPDATE': update,
                 'SIRENCTRL': sirenControl, 
+                'SETRETAIN': set_retain_mode,
                 }
 
 

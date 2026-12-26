@@ -4706,6 +4706,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Online State"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -4850,6 +4855,17 @@ DYNAMIC_NODEDEFS = [
               "editor": "LEDCTRL"
             }
           ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -4907,6 +4923,11 @@ DYNAMIC_NODEDEFS = [
         "id": "GV30",
         "editor": "STATUS",
         "name": "Online State"
+      },
+      {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
       },
       {
         "id": "GV20",
@@ -4967,6 +4988,17 @@ DYNAMIC_NODEDEFS = [
               "id": "offdelay",
               "name": "Off delay (0 if no delay)",
               "editor": "DELAYMIN"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
             }
           ]
         }
@@ -5038,6 +5070,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Online State"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -5096,6 +5133,17 @@ DYNAMIC_NODEDEFS = [
               "id": "offdelay",
               "name": "Off delay (0 if no delay)",
               "editor": "DELAYMIN"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
             }
           ]
         }
@@ -5172,6 +5220,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Online State"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -5188,6 +5241,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update Status"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -5225,6 +5289,11 @@ DYNAMIC_NODEDEFS = [
         "id": "GV4",
         "editor": "OUTLETNBR",
         "name": "Outlet"
+      },
+      {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
       },
       {
         "id": "GV30",
@@ -5282,6 +5351,17 @@ DYNAMIC_NODEDEFS = [
               "editor": "DELAYMIN"
             }
           ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -5304,6 +5384,11 @@ DYNAMIC_NODEDEFS = [
         "id": "GV0",
         "editor": "USBSTATE",
         "name": "USB Power"
+      },
+      {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
       },
       {
         "id": "GV30",
@@ -5343,6 +5428,17 @@ DYNAMIC_NODEDEFS = [
               "id": "USBCTRL",
               "name": "USB Power",
               "editor": "USBCTRL"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
             }
           ]
         }
@@ -5387,6 +5483,11 @@ DYNAMIC_NODEDEFS = [
         "id": "GV30",
         "editor": "STATUS",
         "name": "Online State"
+      },
+      {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
       },
       {
         "id": "GV20",
@@ -5447,6 +5548,17 @@ DYNAMIC_NODEDEFS = [
               "id": "offdelay",
               "name": "Off delay (0 if no delay)",
               "editor": "DELAYMIN"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
             }
           ]
         }
@@ -5583,6 +5695,11 @@ DYNAMIC_NODEDEFS = [
         "name": "GV28"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -5663,6 +5780,17 @@ DYNAMIC_NODEDEFS = [
               "id": "ORTOFF",
               "name": "Overrun Time Auto Off",
               "editor": "ENABLESET"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
             }
           ]
         }
@@ -5799,6 +5927,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Overrun Times Auto Close"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -5871,6 +6004,17 @@ DYNAMIC_NODEDEFS = [
               "id": "ORTOFF",
               "name": "Overrun Time Auto Off",
               "editor": "ENABLESET"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
             }
           ]
         }
@@ -6007,6 +6151,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Overrun Times Auto Close"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -6081,6 +6230,17 @@ DYNAMIC_NODEDEFS = [
               "editor": "ENABLESET"
             }
           ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -6115,6 +6275,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Leak Alarm"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -6140,6 +6305,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update Node"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -6174,6 +6350,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Leak Alarm"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -6199,6 +6380,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update Node"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -6303,6 +6495,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Overrun Times Auto Close"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -6361,6 +6558,17 @@ DYNAMIC_NODEDEFS = [
               "id": "ORTOFF",
               "name": "Overrun Time Auto Off",
               "editor": "ENABLESET"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
             }
           ]
         }
@@ -6467,6 +6675,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Overrun Times Auto Close"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -6525,6 +6738,17 @@ DYNAMIC_NODEDEFS = [
               "id": "ORTOFF",
               "name": "Overrun Time Auto Off",
               "editor": "ENABLESET"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
             }
           ]
         }
@@ -6631,6 +6855,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Overrun Times Auto Close"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -6689,6 +6918,17 @@ DYNAMIC_NODEDEFS = [
               "id": "ORTOFF",
               "name": "Overrun Time Auto Off",
               "editor": "ENABLESET"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
             }
           ]
         }
@@ -6790,6 +7030,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Online State"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -6834,6 +7079,17 @@ DYNAMIC_NODEDEFS = [
               "id": "ORTLIMIT",
               "name": "Overrun Time Limit",
               "editor": "MINUTESSET"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
             }
           ]
         }
@@ -6935,6 +7191,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Online State"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -6979,6 +7240,17 @@ DYNAMIC_NODEDEFS = [
               "id": "ORTLIMIT",
               "name": "Overrun Time Limit",
               "editor": "MINUTESSET"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
             }
           ]
         }
@@ -7038,6 +7310,11 @@ DYNAMIC_NODEDEFS = [
         "id": "BATLVL",
         "editor": "BATLEVEL",
         "name": "Battery Level"
+      },
+      {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
       },
       {
         "id": "GV20",
@@ -7111,6 +7388,17 @@ DYNAMIC_NODEDEFS = [
               "id": "MINUTESSET",
               "name": "Set water delay",
               "editor": "MINUTESSET"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
             }
           ]
         }
@@ -7222,6 +7510,11 @@ DYNAMIC_NODEDEFS = [
         "name": "High Humidity 24H"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -7263,6 +7556,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update Status"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -7372,6 +7676,11 @@ DYNAMIC_NODEDEFS = [
         "name": "High Conductivity Alarm Limit (mS/cm)"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -7413,6 +7722,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update Status"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -7522,6 +7842,11 @@ DYNAMIC_NODEDEFS = [
         "name": "High Conductivity Alarm Limit (mS/cm)"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -7563,6 +7888,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update Status"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -7672,6 +8008,11 @@ DYNAMIC_NODEDEFS = [
         "name": "High Humidity 24H"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -7713,6 +8054,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update Status"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -7822,6 +8174,11 @@ DYNAMIC_NODEDEFS = [
         "name": "High Humidity 24H"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -7863,6 +8220,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update Status"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -7972,6 +8340,11 @@ DYNAMIC_NODEDEFS = [
         "name": "High Humidity 24H"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -8013,6 +8386,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update Status"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -8057,6 +8441,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Online State"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -8093,6 +8482,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update Status"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -8115,6 +8515,11 @@ DYNAMIC_NODEDEFS = [
         "id": "GV1",
         "editor": "TRAVELTIME",
         "name": "Travel Time"
+      },
+      {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
       },
       {
         "id": "GV20",
@@ -8161,6 +8566,17 @@ DYNAMIC_NODEDEFS = [
               "editor": "TRAVELTIME"
             }
           ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -8183,6 +8599,11 @@ DYNAMIC_NODEDEFS = [
         "id": "GV1",
         "editor": "TRAVELTIME",
         "name": "Travel Time"
+      },
+      {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
       },
       {
         "id": "GV20",
@@ -8210,6 +8631,17 @@ DYNAMIC_NODEDEFS = [
               "id": "TRAVELTIME",
               "name": "Set Travel Time",
               "editor": "TRAVELTIME"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
             }
           ]
         }
@@ -8251,6 +8683,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Sensor Temperature"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -8292,6 +8729,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update Status"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -8331,6 +8779,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Sensor Temperature"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -8372,6 +8825,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update Status"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -8456,6 +8920,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Online State"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -8503,6 +8972,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update Status"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -8587,6 +9067,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Online State"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -8634,6 +9119,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update Status"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -8703,6 +9199,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Online State"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -8739,6 +9240,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update Status"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -8808,6 +9320,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Online State"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -8844,6 +9361,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update Status"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -8888,6 +9416,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Online State"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -8924,6 +9457,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update Status"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -8968,6 +9512,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Online State"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -9004,6 +9553,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update Status"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -9028,6 +9588,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Battery Status"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -9049,6 +9614,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -9068,6 +9644,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Status"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -9089,6 +9670,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -9136,6 +9728,11 @@ DYNAMIC_NODEDEFS = [
         "id": "GV5",
         "editor": "REPEAT",
         "name": "Repeat"
+      },
+      {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
       },
       {
         "id": "GV20",
@@ -9207,6 +9804,17 @@ DYNAMIC_NODEDEFS = [
               "editor": "MUTESET"
             }
           ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -9256,6 +9864,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Source"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -9305,6 +9918,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -9339,6 +9963,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Door State"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -9388,6 +10017,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -9422,6 +10062,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Last Command Status (legacy)"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -9447,6 +10092,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -9541,6 +10197,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Command Setting"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -9582,6 +10243,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update Status"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -9636,6 +10308,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Battery Level"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -9682,6 +10359,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "UPDATE"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -9719,6 +10407,11 @@ DYNAMIC_NODEDEFS = [
         "id": "GV3",
         "editor": "SOUNDLEVEL",
         "name": "Sound Level"
+      },
+      {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
       },
       {
         "id": "GV20",
@@ -9762,6 +10455,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update Status"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -9791,6 +10495,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Sensor Temperature"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -9807,6 +10516,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -9836,6 +10556,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Sensor Temperature"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -9852,6 +10577,17 @@ DYNAMIC_NODEDEFS = [
         {
           "id": "UPDATE",
           "name": "Update"
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -9884,6 +10620,11 @@ DYNAMIC_NODEDEFS = [
         "id": "TIME",
         "editor": "UNIXTIME",
         "name": "Last key press"
+      },
+      {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
       }
     ],
     "cmds": {
@@ -9927,6 +10668,17 @@ DYNAMIC_NODEDEFS = [
               "editor": "KEYSCENE"
             }
           ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -9959,6 +10711,11 @@ DYNAMIC_NODEDEFS = [
         "id": "TIME",
         "editor": "UNIXTIME",
         "name": "Last key press"
+      },
+      {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
       }
     ],
     "cmds": {
@@ -10002,6 +10759,17 @@ DYNAMIC_NODEDEFS = [
               "editor": "KEYSCENE"
             }
           ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -10029,6 +10797,11 @@ DYNAMIC_NODEDEFS = [
         "id": "TIME",
         "editor": "UNIXTIME",
         "name": "Last key press"
+      },
+      {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
       }
     ],
     "cmds": {
@@ -10059,6 +10832,17 @@ DYNAMIC_NODEDEFS = [
               "id": "KEYSCENE",
               "name": "Press Command",
               "editor": "KEYSCENE"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
             }
           ]
         }
@@ -10155,6 +10939,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Demand Response Running"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -10250,6 +11039,17 @@ DYNAMIC_NODEDEFS = [
               "id": "ecoHighth",
               "name": "ECO High",
               "editor": "ECOSET"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
             }
           ]
         }
@@ -10346,6 +11146,11 @@ DYNAMIC_NODEDEFS = [
         "name": "Demand Response Running"
       },
       {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
+      },
+      {
         "id": "GV20",
         "editor": "SUSPENDSTATE",
         "name": "Connection State"
@@ -10443,6 +11248,17 @@ DYNAMIC_NODEDEFS = [
               "editor": "ECOSETF"
             }
           ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
+            }
+          ]
         }
       ]
     },
@@ -10515,6 +11331,11 @@ DYNAMIC_NODEDEFS = [
         "id": "GV17",
         "editor": "IMASTERSRC",
         "name": "Master Source"
+      },
+      {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
       }
     ],
     "cmds": {
@@ -10587,6 +11408,17 @@ DYNAMIC_NODEDEFS = [
               "id": "IMASTERSRC",
               "name": "Set Master Source",
               "editor": "IMASTERSRC"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
             }
           ]
         }
@@ -10661,6 +11493,11 @@ DYNAMIC_NODEDEFS = [
         "id": "GV17",
         "editor": "IMASTERSRC",
         "name": "Master Source"
+      },
+      {
+        "id": "GV29",
+        "editor": "RETAINMODE",
+        "name": "Retain State"
       }
     ],
     "cmds": {
@@ -10733,6 +11570,17 @@ DYNAMIC_NODEDEFS = [
               "id": "IMASTERSRC",
               "name": "Set Master Source",
               "editor": "IMASTERSRC"
+            }
+          ]
+        },
+        {
+          "id": "SETRETAIN",
+          "name": "Retain State",
+          "parameters": [
+            {
+              "id": "RETAINMODE",
+              "name": "Retain State",
+              "editor": "RETAINMODE"
             }
           ]
         }

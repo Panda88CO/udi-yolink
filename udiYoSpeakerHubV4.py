@@ -24,8 +24,25 @@ import time
 from yolinkSpeakerHubV3 import YoLinkSpeakerH
 
 class udiYoSpeakerHub(udi_interface.Node):
-    from udiYolinkLib import my_setDriver, start_done, configDoneHandler,  bool2ISY, node_queue, wait_for_node_done, checkNameSync, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online, runCmd
+    from udiYolinkLib import (
+        my_setDriver, start_done, configDoneHandler, bool2ISY, node_queue,
+        wait_for_node_done, checkNameSync, apply_profile_driver_names,
+        set_offline_notice, clear_offline_notice, wait_for_device_online,
+        runCmd, init_retain_tracking, has_retained_driver,
+        refresh_retain_driver, load_and_restore_retained_state, persist_state,
+        set_retain_mode, apply_retained_state, handle_retained_recovery,
+    )
     id = 'YOSPEAKERH'
+
+    _RETAIN_DRIVER_MAP = {
+        'GV0': {'section': 'params', 'key': 'volume', 'uom': 56, 'transform': lambda v: int(v)},
+        'GV1': {'section': 'params', 'key': 'beep_enabled', 'uom': 25, 'transform': lambda v: int(v) == 1},
+        'GV2': {'section': 'params', 'key': 'mute', 'uom': 25, 'transform': lambda v: int(v) == 1},
+        'GV3': {'section': 'params', 'key': 'tone_idx', 'uom': 25, 'transform': lambda v: int(v)},
+        'GV4': {'section': 'params', 'key': 'message_nbr', 'uom': 25, 'transform': lambda v: int(v)},
+        'GV5': {'section': 'params', 'key': 'repeat', 'uom': 56, 'transform': lambda v: int(v)},
+    }
+
     drivers = [
             {'driver': 'ST', 'value': 0, 'uom': 25, 'name': 'Nodeserver Status'},
             {'driver': 'GV0', 'value': 7, 'uom': 56, 'name': 'Speaker volume'}, 
@@ -34,6 +51,7 @@ class udiYoSpeakerHub(udi_interface.Node):
             {'driver': 'GV3', 'value': 0, 'uom': 25, 'name': 'Tone Type'}, 
             {'driver': 'GV4', 'value': 0, 'uom': 25, 'name': 'Message'}, 
             {'driver': 'GV5', 'value': 0, 'uom': 56, 'name': 'Repeat'},        
+            {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
             {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},
             {'driver': 'GV20', 'value': 99, 'uom': 25, 'name': 'Connection State'}, 
             {'driver': 'TIME', 'value' :0, 'uom': 151, 'name': 'Last device update'},
@@ -88,6 +106,8 @@ class udiYoSpeakerHub(udi_interface.Node):
         self.repeat = 0
         self.messageNbr = 0
         self.tone_list = ['none', 'Emergency', 'Alert', 'Warn', 'Tip']
+        self.init_retain_tracking()
+        self.load_and_restore_retained_state()
         self.node_ready = True
 
 
@@ -101,12 +121,13 @@ class udiYoSpeakerHub(udi_interface.Node):
         self.my_setDriver('ST', 0)
         self.yoSpeakerHub  = YoLinkSpeakerH(self.yoAccess, self.devInfo, self.updateStatus)
         time.sleep(2)
-        self.volume = getattr(self.yoSpeakerHub, 'volume', 8)
-        self.beepEnabled = getattr(self.yoSpeakerHub, 'beepEnabled', False)
-        self.mute = getattr(self.yoSpeakerHub, 'mute', False)
-        self.tone = 'none'
-        self.repeat = 0
-        self.messageNbr = 0
+        retained_params = self._retained_state.get('params', {}) if isinstance(getattr(self, '_retained_state', None), dict) else {}
+        if 'volume' not in retained_params:
+            self.volume = getattr(self.yoSpeakerHub, 'volume', 8)
+        if 'beep_enabled' not in retained_params:
+            self.beepEnabled = getattr(self.yoSpeakerHub, 'beepEnabled', False)
+        if 'mute' not in retained_params:
+            self.mute = getattr(self.yoSpeakerHub, 'mute', False)
         self.yoSpeakerHub.setMessageNbr(self.messageNbr)
         self.tone_list = ['none', 'Emergency', 'Alert', 'Warn', 'Tip']
         self.yoSpeakerHub.initNode()
@@ -118,12 +139,16 @@ class udiYoSpeakerHub(udi_interface.Node):
             tries += 1
         if self.yoSpeakerHub.check_system_online():
             self.clear_offline_notice()
+            self.apply_retained_state(reason='startup')
         else:
             logging.warning(f'Device {self.name} is offline at start')
+            self._was_offline = True
             self.set_offline_notice()
             self.my_setDriver('GV30', 0)
-            self.my_setDriver('ST', 0)
+            if not self.has_retained_driver('ST'):
+                self.my_setDriver('ST', 0)
             self.my_setDriver('GV20', 2)
+        self.refresh_retain_driver(force=True)
         self.start_done()
 
     def bool2nbr (self, boolean):
@@ -146,6 +171,7 @@ class udiYoSpeakerHub(udi_interface.Node):
 
     def stop (self):
         logging.info('Stop udiYoSpeakerHub')
+        self.persist_state(force=True)
         self.my_setDriver('GV30', 0)
         self.my_setDriver('ST', 0)
         speaker_hub = self.yoSpeakerHub
@@ -153,6 +179,55 @@ class udiYoSpeakerHub(udi_interface.Node):
             speaker_hub.shut_down()
         #if self.node:
         #    self.poly.delNode(self.node.address)
+
+    def _restore_retained_attrs(self, state, params):
+        if isinstance(params.get('volume'), (int, float)):
+            self.volume = int(params['volume'])
+        if isinstance(params.get('beep_enabled'), bool):
+            self.beepEnabled = params['beep_enabled']
+        if isinstance(params.get('mute'), bool):
+            self.mute = params['mute']
+        if isinstance(params.get('tone_idx'), int) and 0 <= params['tone_idx'] < len(self.tone_list):
+            self.tone = self.tone_list[params['tone_idx']]
+        if isinstance(params.get('message_nbr'), int):
+            self.messageNbr = params['message_nbr']
+        if isinstance(params.get('repeat'), int):
+            self.repeat = params['repeat']
+
+    def _collect_retain_snapshot(self):
+        tone_idx = self.tone_list.index(self.tone) if self.tone in self.tone_list else 0
+        params_payload = {
+            'volume': int(self.volume) if isinstance(self.volume, (int, float)) else 8,
+            'beep_enabled': bool(self.beepEnabled),
+            'mute': bool(self.mute),
+            'tone_idx': tone_idx,
+            'message_nbr': int(self.messageNbr) if isinstance(self.messageNbr, int) else 0,
+            'repeat': int(self.repeat) if isinstance(self.repeat, int) else 0,
+        }
+        return {}, params_payload, None
+
+    def _reconcile_retained_state(self, mode, state, params, reason):
+        if mode not in ('params', 'all'):
+            return []
+        speaker_hub = self._get_speaker_hub('_reconcile_retained_state')
+        if speaker_hub is None or not speaker_hub.check_system_online():
+            return []
+        reconciled = []
+        target_mute = params.get('mute')
+        if isinstance(target_mute, bool):
+            live_mute = getattr(speaker_hub, 'mute', None)
+            if live_mute != target_mute:
+                speaker_hub.setMute(target_mute)
+                self.mute = target_mute
+                reconciled.append(f'mute={target_mute}')
+        target_beep = params.get('beep_enabled')
+        if isinstance(target_beep, bool):
+            live_beep = getattr(speaker_hub, 'beepEnabled', None)
+            if live_beep != target_beep:
+                speaker_hub.setBeepEnable(target_beep)
+                self.beepEnabled = target_beep
+                reconciled.append(f'beep={target_beep}')
+        return reconciled
 
     def _get_speaker_hub(self, caller):
         if self.yoSpeakerHub is None:
@@ -189,8 +264,10 @@ class udiYoSpeakerHub(udi_interface.Node):
             message_type = message_info[0]
             message_action = message_info[1]
             self.my_setDriver('TIME', speaker_hub.getLastUpdateTime(), 151)
+            self.refresh_retain_driver(force=False)
             logging.debug(f'TIME {speaker_hub.getLastUpdateTime()}')
             if speaker_hub.check_system_online():
+                skip_persist = self.handle_retained_recovery(speaker_hub, message_type, message_action)
                 self.volume = getattr(speaker_hub, 'volume', self.volume)
                 self.beepEnabled = getattr(speaker_hub, 'beepEnabled', self.beepEnabled)
                 self.mute = getattr(speaker_hub, 'mute', self.mute)
@@ -207,7 +284,10 @@ class udiYoSpeakerHub(udi_interface.Node):
                     self.my_setDriver('GV20', 1)
                 else:
                      self.my_setDriver('GV20', 0)
+                if not skip_persist:
+                    self.persist_state()
             else:
+                self._was_offline = True
                 self.my_setDriver('GV30', 0)
                 self.my_setDriver('ST', 0)
                 self.my_setDriver('GV20', 2)
@@ -272,6 +352,7 @@ class udiYoSpeakerHub(udi_interface.Node):
         self.mute = (mute_int == 1)
         self.my_setDriver('GV2', self.bool2ISY(self.mute))
         speaker_hub.setMute(self.mute)
+        self.persist_state()
 
     def setBeepEnable(self, command):
         logging.info('udiYoSpeakerHub setBeepEnable')
@@ -288,6 +369,7 @@ class udiYoSpeakerHub(udi_interface.Node):
         self.beepEnabled = (beep_int == 1)
         self.my_setDriver('GV1', self.bool2ISY(self.beepEnabled))
         speaker_hub.setBeepEnable(self.beepEnabled)
+        self.persist_state()
     '''
     def setVolume(self, command):
         logging.info('udiYoSpeakerHub setVolume')
@@ -352,12 +434,14 @@ class udiYoSpeakerHub(udi_interface.Node):
 
             logging.debug(f'play: {self.message} {self.tone} {self.volume} {self.repeat}')
             speaker_hub.playAudio(self.message, self.tone, self.volume, self.repeat)
+            self.persist_state()
 
         except Exception as e:
             logging.error(f'Error playing message: {e}', exc_info=True)
 
     def update(self, command = None):
         logging.info('udiYoSpeakerHub Update Status')
+        self.refresh_retain_driver(force=True)
         speaker_hub = self._get_speaker_hub('update')
         if speaker_hub is None:
             return
@@ -375,6 +459,7 @@ class udiYoSpeakerHub(udi_interface.Node):
                 #'REPEAT'    : setRepeat,
                 #'MESSAGE'   : setMessage,
                 'PLAY'      : playMessageNew,
+                'SETRETAIN' : set_retain_mode,
     }
 
 

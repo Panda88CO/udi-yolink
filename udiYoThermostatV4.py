@@ -22,7 +22,14 @@ from yolinkThermostatV2 import YoLinkThermostat
 
 
 class udiYoThermostat(udi_interface.Node):
-    from udiYolinkLib import my_setDriver, start_done, configDoneHandler,  node_queue, wait_for_node_done, checkNameSync, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online, runCmd
+    from udiYolinkLib import (
+        my_setDriver, start_done, configDoneHandler, node_queue,
+        wait_for_node_done, checkNameSync, apply_profile_driver_names,
+        set_offline_notice, clear_offline_notice, wait_for_device_online,
+        runCmd, init_retain_tracking, has_retained_driver,
+        refresh_retain_driver, load_and_restore_retained_state, persist_state,
+        set_retain_mode, apply_retained_state, handle_retained_recovery,
+    )
 
     id = 'YOTHERMOSTAT'
 
@@ -43,6 +50,7 @@ class udiYoThermostat(udi_interface.Node):
         {'driver': 'GV18', 'value': 99, 'uom': 4, 'name': 'ECO Low Temp'},        # ECO low temp offset (Celsius)
         {'driver': 'GV19', 'value': 99, 'uom': 4, 'name': 'ECO High Temp'},        # ECO high temp offset (Celsius)        
         {'driver': 'GV5', 'value': 99, 'uom': 25, 'name': 'Demand Response Running'},        # DR running (UoM 25: 0=no, 1=yes)
+        {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
 
         {'driver': 'GV20', 'value': 99, 'uom': 25, 'name': 'Connection State'},       # Suspended state (UoM 25: 0=not suspended, 1=suspended, 2=error)
         {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},       # Online status (UoM 25: 0=offline, 1=online)
@@ -68,6 +76,15 @@ class udiYoThermostat(udi_interface.Node):
         self.n_queue = []
         self.main_node_ready = False
         self.sub_nodes_ready = False
+        self._retained_mode = None
+        self._retained_fan = None
+        self._retained_sche = None
+        self._retained_low_temp_c = None
+        self._retained_high_temp_c = None
+        self._retained_eco_mode = None
+        self._retained_eco_low_c = None
+        self._retained_eco_high_c = None
+        self.init_retain_tracking()
         
         is_fahrenheit = (self.temp_unit == 1) or (isinstance(self.temp_unit, str) and (self.temp_unit.strip().upper().startswith('F') or self.temp_unit.strip() == '1'))
         self.id = 'YOTHERMOSTATF' if is_fahrenheit else 'YOTHERMOSTAT'
@@ -84,6 +101,7 @@ class udiYoThermostat(udi_interface.Node):
         self.wait_for_node_done()
         self.main_node_ready = True
         self.node = self.poly.getNode(address)
+        self.load_and_restore_retained_state()
         self.adr_list = [address]
         # Thermostat has one fixed child node created during startup.
 
@@ -110,12 +128,16 @@ class udiYoThermostat(udi_interface.Node):
             tries += 1
         if self.yoThermostat.check_system_online():
             self.clear_offline_notice()
+            self.apply_retained_state(reason='startup')
         else:
             logging.warning(f'Device {self.name} is offline at start')
+            self._was_offline = True
             self.set_offline_notice()
             self.my_setDriver('GV30', 0)
-            self.my_setDriver('ST', 0)
+            if not self.has_retained_driver('ST'):
+                self.my_setDriver('ST', 0)
             self.my_setDriver('GV20', 2)
+        self.refresh_retain_driver(force=True)
 
         # Create child node that owns thermostat properties and related controls.
         prop_address = self.poly.getValidAddress(f'{self.address[4:14]}_TPR'[:14])
@@ -128,6 +150,8 @@ class udiYoThermostat(udi_interface.Node):
         )
         self.adr_list.append(prop_address)
         self.sub_nodes_ready = True
+        if self.yoThermostat.check_system_online() and self.properties_node is not None:
+            self.properties_node.apply_retained_state(reason='startup')
 
         logging.info('Thermostat online and ready')
         self.start_done()
@@ -135,10 +159,111 @@ class udiYoThermostat(udi_interface.Node):
     def stop(self):
         """Stop the thermostat device"""
         logging.info('Stop udiYoThermostat')
+        self.persist_state(force=True)
+        if self.properties_node is not None and hasattr(self.properties_node, 'persist_state'):
+            self.properties_node.persist_state(force=True)
         self.my_setDriver('GV30', 0)
         thermostat = self._get_thermostat('stop')
         if thermostat is not None:
             thermostat.shut_down()
+
+    def _restore_retained_attrs(self, state, params):
+        if isinstance(state.get('mode'), str):
+            self._retained_mode = state['mode']
+        if isinstance(state.get('fan'), str):
+            self._retained_fan = state['fan']
+        if isinstance(state.get('sche'), str):
+            self._retained_sche = state['sche']
+        if isinstance(state.get('low_temp_c'), (int, float)):
+            self._retained_low_temp_c = float(state['low_temp_c'])
+        if isinstance(state.get('high_temp_c'), (int, float)):
+            self._retained_high_temp_c = float(state['high_temp_c'])
+        if isinstance(params.get('eco_mode'), str):
+            self._retained_eco_mode = params['eco_mode']
+        if isinstance(params.get('eco_low_c'), (int, float)):
+            self._retained_eco_low_c = float(params['eco_low_c'])
+        if isinstance(params.get('eco_high_c'), (int, float)):
+            self._retained_eco_high_c = float(params['eco_high_c'])
+
+    def _collect_retain_snapshot(self, **overrides):
+        state_payload = {}
+        params_payload = {}
+        for k, attr in (
+            ('mode', '_retained_mode'),
+            ('fan', '_retained_fan'),
+            ('sche', '_retained_sche'),
+            ('low_temp_c', '_retained_low_temp_c'),
+            ('high_temp_c', '_retained_high_temp_c'),
+        ):
+            val = overrides.get(k, getattr(self, attr, None))
+            if val is not None:
+                state_payload[k] = val
+        for k, attr in (
+            ('eco_mode', '_retained_eco_mode'),
+            ('eco_low_c', '_retained_eco_low_c'),
+            ('eco_high_c', '_retained_eco_high_c'),
+        ):
+            val = overrides.get(k, getattr(self, attr, None))
+            if val is not None:
+                params_payload[k] = val
+        return state_payload, params_payload, None
+
+    def _reconcile_retained_state(self, mode, state, params, reason):
+        thermostat = self._get_thermostat('_reconcile_retained_state')
+        if thermostat is None or not thermostat.check_system_online():
+            return []
+        reconciled = []
+        if mode in ('params', 'all'):
+            t_eco_mode = params.get('eco_mode')
+            t_eco_low = params.get('eco_low_c')
+            t_eco_high = params.get('eco_high_c')
+            live_eco_mode = thermostat.get_data('mode', 'eco')
+            live_eco_low = thermostat.get_data('lowTemp', 'eco')
+            live_eco_high = thermostat.get_data('highTemp', 'eco')
+            eco_changed = False
+            if isinstance(t_eco_mode, str) and (not isinstance(live_eco_mode, str) or live_eco_mode.lower() != t_eco_mode.lower()):
+                eco_changed = True
+            if isinstance(t_eco_low, (int, float)) and (not isinstance(live_eco_low, (int, float)) or abs(live_eco_low - t_eco_low) > 0.1):
+                eco_changed = True
+            if isinstance(t_eco_high, (int, float)) and (not isinstance(live_eco_high, (int, float)) or abs(live_eco_high - t_eco_high) > 0.1):
+                eco_changed = True
+            if eco_changed and (t_eco_mode is not None or t_eco_low is not None or t_eco_high is not None):
+                thermostat.setECO(mode=t_eco_mode, lowTemp=t_eco_low, highTemp=t_eco_high)
+                reconciled.append('eco')
+        if mode in ('state', 'all'):
+            t_mode = state.get('mode')
+            if isinstance(t_mode, str):
+                live_mode = thermostat.get_data('mode', 'state')
+                if not isinstance(live_mode, str) or live_mode.lower() != t_mode.lower():
+                    thermostat.setMode(t_mode)
+                    reconciled.append(f'mode={t_mode}')
+            t_fan = state.get('fan')
+            if isinstance(t_fan, str):
+                live_fan = thermostat.get_data('fan', 'state')
+                if not isinstance(live_fan, str) or live_fan.lower() != t_fan.lower():
+                    thermostat.setFan(t_fan)
+                    reconciled.append(f'fan={t_fan}')
+            t_sche = state.get('sche')
+            if isinstance(t_sche, str):
+                live_sche = thermostat.get_data('sche', 'state')
+                if not isinstance(live_sche, str) or live_sche.lower() != t_sche.lower():
+                    thermostat.setScheduleMode(t_sche)
+                    reconciled.append(f'sche={t_sche}')
+            t_low = state.get('low_temp_c')
+            if isinstance(t_low, (int, float)):
+                live_low = thermostat.get_data('lowTemp', 'state')
+                if not isinstance(live_low, (int, float)) or abs(live_low - t_low) > 0.1:
+                    thermostat.setLowTemp(t_low)
+                    reconciled.append(f'lowTemp={t_low}')
+            t_high = state.get('high_temp_c')
+            if isinstance(t_high, (int, float)):
+                live_high = thermostat.get_data('highTemp', 'state')
+                if not isinstance(live_high, (int, float)) or abs(live_high - t_high) > 0.1:
+                    thermostat.setHighTemp(t_high)
+                    reconciled.append(f'highTemp={t_high}')
+        if reason in ('reconnect', 'power_restore') and self.properties_node is not None:
+            self.properties_node.apply_retained_state(reason=reason)
+        return reconciled
 
     def _get_thermostat(self, caller):
         thermostat = getattr(self, 'yoThermostat', None)
@@ -170,8 +295,10 @@ class udiYoThermostat(udi_interface.Node):
             # Update timestamp
             unix_time = thermostat.get_report_time('time')
             self.my_setDriver('TIME', unix_time, 151)
+            self.refresh_retain_driver(force=False)
             
             if thermostat.check_system_online():
+                skip_persist = self.handle_retained_recovery(thermostat, message_type, message_action)
                 self.my_setDriver('GV30', 1)
                 
                 # Current readings from state
@@ -331,13 +458,33 @@ class udiYoThermostat(udi_interface.Node):
                     self.my_setDriver('GV20', 1)
                 else:
                     self.my_setDriver('GV20', 0)
+                if not skip_persist:
+                    if isinstance(mode, str):
+                        self._retained_mode = mode.lower()
+                    if isinstance(fan, str):
+                        self._retained_fan = fan.lower()
+                    if isinstance(sche, str):
+                        self._retained_sche = sche.lower()
+                    if isinstance(lowTemp, (int, float)):
+                        self._retained_low_temp_c = round(float(lowTemp), 1)
+                    if isinstance(highTemp, (int, float)):
+                        self._retained_high_temp_c = round(float(highTemp), 1)
+                    if isinstance(eco_mode, str):
+                        self._retained_eco_mode = eco_mode.lower()
+                    if isinstance(eco_lowTemp, (int, float)):
+                        self._retained_eco_low_c = round(float(eco_lowTemp), 1)
+                    if isinstance(eco_highTemp, (int, float)):
+                        self._retained_eco_high_c = round(float(eco_highTemp), 1)
+                    self.persist_state()
             else:
+                self._was_offline = True
                 self.my_setDriver('GV30', 0)
                 self.my_setDriver('GV20', 2)
 
     def update(self, command=None):
         """Refresh device state"""
         logging.info('udiYoThermostat update')
+        self.refresh_retain_driver(force=True)
         thermostat = self._get_thermostat('update')
         if thermostat is not None:
             thermostat.refreshDevice()
@@ -362,11 +509,15 @@ class udiYoThermostat(udi_interface.Node):
                 thermostat = self._get_thermostat('setLowTemp')
                 if thermostat is not None:
                     thermostat.setLowTemp(temp_celsius)
+                    self._retained_low_temp_c = temp_celsius
+                    self.persist_state(low_temp_c=temp_celsius)
             else:
                 logging.info(f'udiYoThermostat setLowTemp - {temp}°C')
                 thermostat = self._get_thermostat('setLowTemp')
                 if thermostat is not None:
                     thermostat.setLowTemp(temp)
+                    self._retained_low_temp_c = temp
+                    self.persist_state(low_temp_c=temp)
         except (ValueError, TypeError) as e:
             logging.error(f'setLowTemp invalid value: {e}')
 
@@ -381,11 +532,15 @@ class udiYoThermostat(udi_interface.Node):
                 thermostat = self._get_thermostat('setHighTemp')
                 if thermostat is not None:
                     thermostat.setHighTemp(temp_celsius)
+                    self._retained_high_temp_c = temp_celsius
+                    self.persist_state(high_temp_c=temp_celsius)
             else:
                 logging.info(f'udiYoThermostat setHighTemp - {temp}°C')
                 thermostat = self._get_thermostat('setHighTemp')
                 if thermostat is not None:
                     thermostat.setHighTemp(temp)
+                    self._retained_high_temp_c = temp
+                    self.persist_state(high_temp_c=temp)
         except (ValueError, TypeError) as e:
             logging.error(f'setHighTemp invalid value: {e}')
 
@@ -399,6 +554,8 @@ class udiYoThermostat(udi_interface.Node):
             thermostat = self._get_thermostat('setMode')
             if thermostat is not None:
                 thermostat.setMode(mode)
+                self._retained_mode = mode
+                self.persist_state(mode=mode)
         except (ValueError, TypeError) as e:
             logging.error(f'setMode invalid value: {e}')
 
@@ -412,6 +569,8 @@ class udiYoThermostat(udi_interface.Node):
             thermostat = self._get_thermostat('setFan')
             if thermostat is not None:
                 thermostat.setFan(fan)
+                self._retained_fan = fan
+                self.persist_state(fan=fan)
         except (ValueError, TypeError) as e:
             logging.error(f'setFan invalid value: {e}')
 
@@ -425,6 +584,8 @@ class udiYoThermostat(udi_interface.Node):
             thermostat = self._get_thermostat('setScheduleMode')
             if thermostat is not None:
                 thermostat.setScheduleMode(sche)
+                self._retained_sche = sche
+                self.persist_state(sche=sche)
         except (ValueError, TypeError) as e:
             logging.error(f'setScheduleMode invalid value: {e}')
 
@@ -471,6 +632,13 @@ class udiYoThermostat(udi_interface.Node):
             thermostat = self._get_thermostat('setEco')
             if thermostat is not None:
                 thermostat.setECO(mode=eco_mode, lowTemp=eco_low, highTemp=eco_high)
+                if eco_mode is not None:
+                    self._retained_eco_mode = eco_mode
+                if eco_low is not None:
+                    self._retained_eco_low_c = eco_low
+                if eco_high is not None:
+                    self._retained_eco_high_c = eco_high
+                self.persist_state()
         except (ValueError, TypeError) as e:
             logging.error(f'setEco invalid value: {e} | command={command}')
 
@@ -482,11 +650,19 @@ class udiYoThermostat(udi_interface.Node):
         'SETFAN': setFan,
         'SETSCHE': setScheduleMode,
         'SETECO': setEco,
+        'SETRETAIN': set_retain_mode,
     }
 
 
 class udiYoThermostatProperties(udi_interface.Node):
-    from udiYolinkLib import my_setDriver, node_queue, wait_for_node_done, checkNameSync, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online, runCmd
+    from udiYolinkLib import (
+        my_setDriver, node_queue, wait_for_node_done, checkNameSync,
+        apply_profile_driver_names, set_offline_notice, clear_offline_notice,
+        wait_for_device_online, runCmd, init_retain_tracking,
+        has_retained_driver, refresh_retain_driver,
+        load_and_restore_retained_state, persist_state, set_retain_mode,
+        apply_retained_state,
+    )
 
     id = 'YOTHERMPROP'
 
@@ -503,6 +679,7 @@ class udiYoThermostatProperties(udi_interface.Node):
         {'driver': 'GV15', 'value': 99, 'uom': 20, 'name': 'Stage2 Max Span'},       # stage2MaxSpan (hours)
         {'driver': 'GV16', 'value': 99, 'uom': 4, 'name': 'Stage2 Threshold'},        # stage2Threshold (Celsius)
         {'driver': 'GV17', 'value': 99, 'uom': 25, 'name': 'Master Source'},       # master temp source (0=local, 1=sensor1, 2=sensor2)
+        {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
     ]
 
     def __init__(self, polyglot, primary, address, name, thermostat_node):
@@ -514,13 +691,56 @@ class udiYoThermostatProperties(udi_interface.Node):
         self.id = 'YOTHERMPROPF' if is_fahrenheit else 'YOTHERMPROP'
         self.node_ready = False
         self.n_queue = []
+        self._retained_props = {}
+        self.init_retain_tracking()
 
         self.poly.subscribe(self.poly.ADDNODEDONE, self.node_queue)
         self.apply_profile_driver_names(self.id)
         self.poly.addNode(self, conn_status=None, rename=True)
         self.wait_for_node_done()
         self.node = self.poly.getNode(address)
+        self.load_and_restore_retained_state()
         self.node_ready = True
+
+    def _restore_retained_attrs(self, state, params):
+        for k in ('minRuntime', 'coolLimit', 'heatLimit', 'mute', 'menuLock', 'master'):
+            if k in params:
+                self._retained_props[k] = params[k]
+
+    def _collect_retain_snapshot(self, **overrides):
+        params_payload = dict(self._retained_props)
+        params_payload.update({k: v for k, v in overrides.items() if v is not None})
+        return {}, params_payload, None
+
+    def _reconcile_retained_state(self, mode, state, params, reason):
+        if mode not in ('params', 'all'):
+            return []
+        yo = self._yo()
+        if yo is None or not yo.check_system_online():
+            return []
+        live_props = yo.get_data('properties')
+        if not isinstance(live_props, dict):
+            live_props = yo.get_data('properties', 'state')
+        if not isinstance(live_props, dict):
+            live_props = {}
+        diffs = {}
+        for k in ('minRuntime', 'coolLimit', 'heatLimit', 'mute', 'menuLock', 'master'):
+            if k not in params:
+                continue
+            target = params[k]
+            live = live_props.get(k)
+            if k in ('coolLimit', 'heatLimit'):
+                if isinstance(target, (int, float)) and (not isinstance(live, (int, float)) or abs(live - target) > 0.1):
+                    diffs[k] = target
+            elif k in ('mute', 'menuLock'):
+                if isinstance(target, bool) and (not isinstance(live, bool) or live != target):
+                    diffs[k] = target
+            elif live != target:
+                diffs[k] = target
+        if diffs:
+            yo.setProperties(**diffs)
+            return [f'{k}={v}' for k, v in diffs.items()]
+        return []
 
     def _yo(self):
         yo = self.parent_node.yoThermostat if self.parent_node else None
@@ -593,7 +813,23 @@ class udiYoThermostatProperties(udi_interface.Node):
             master_map = {'local': 0, 'sensor1': 1, 'sensor2': 2}
             self.my_setDriver('GV17', master_map.get(str(master).lower(), 99), 25, type=message_type)
 
+        if not getattr(self, '_restoring_state', False):
+            for k in ('minRuntime', 'coolLimit', 'heatLimit', 'mute', 'menuLock', 'master'):
+                val = properties.get(k)
+                if val is not None:
+                    if k in ('mute', 'menuLock'):
+                        self._retained_props[k] = bool(val)
+                    elif k == 'minRuntime' and isinstance(val, (int, float)):
+                        self._retained_props[k] = int(val)
+                    elif k in ('coolLimit', 'heatLimit') and isinstance(val, (int, float)):
+                        self._retained_props[k] = round(float(val), 1)
+                    elif k == 'master' and isinstance(val, str):
+                        self._retained_props[k] = val.lower()
+            self.refresh_retain_driver(force=False)
+            self.persist_state()
+
     def update(self, command=None):
+        self.refresh_retain_driver(force=True)
         yo = self._yo()
         if yo:
             yo.refreshDevice()
@@ -608,6 +844,8 @@ class udiYoThermostatProperties(udi_interface.Node):
             yo = self._yo()
             if yo:
                 yo.setProperties(minRuntime=minutes)
+                self._retained_props['minRuntime'] = minutes
+                self.persist_state(minRuntime=minutes)
         except (ValueError, TypeError) as e:
             logging.error(f'setMinRuntime invalid value: {e}')
 
@@ -619,6 +857,8 @@ class udiYoThermostatProperties(udi_interface.Node):
                 if self.temp_unit == 1:
                     temp = round((temp - 32) * 5/9, 1)
                 yo.setProperties(coolLimit=temp)
+                self._retained_props['coolLimit'] = temp
+                self.persist_state(coolLimit=temp)
         except (ValueError, TypeError) as e:
             logging.error(f'setCoolLimit invalid value: {e}')
 
@@ -630,6 +870,8 @@ class udiYoThermostatProperties(udi_interface.Node):
                 if self.temp_unit == 1:
                     temp = round((temp - 32) * 5/9, 1)
                 yo.setProperties(heatLimit=temp)
+                self._retained_props['heatLimit'] = temp
+                self.persist_state(heatLimit=temp)
         except (ValueError, TypeError) as e:
             logging.error(f'setHeatLimit invalid value: {e}')
 
@@ -639,6 +881,8 @@ class udiYoThermostatProperties(udi_interface.Node):
             yo = self._yo()
             if yo:
                 yo.setProperties(mute=(mute_val == 1))
+                self._retained_props['mute'] = (mute_val == 1)
+                self.persist_state(mute=(mute_val == 1))
         except (ValueError, TypeError) as e:
             logging.error(f'setMute invalid value: {e}')
 
@@ -648,6 +892,8 @@ class udiYoThermostatProperties(udi_interface.Node):
             yo = self._yo()
             if yo:
                 yo.setProperties(menuLock=(lock_val == 1))
+                self._retained_props['menuLock'] = (lock_val == 1)
+                self.persist_state(menuLock=(lock_val == 1))
         except (ValueError, TypeError) as e:
             logging.error(f'setMenuLock invalid value: {e}')
 
@@ -657,7 +903,10 @@ class udiYoThermostatProperties(udi_interface.Node):
             master_map = {0: 'local', 1: 'sensor1', 2: 'sensor2'}
             yo = self._yo()
             if yo:
-                yo.setProperties(master=master_map.get(master_val, 'local'))
+                master_str = master_map.get(master_val, 'local')
+                yo.setProperties(master=master_str)
+                self._retained_props['master'] = master_str
+                self.persist_state(master=master_str)
         except (ValueError, TypeError) as e:
             logging.error(f'setMaster invalid value: {e}')
 
@@ -669,6 +918,7 @@ class udiYoThermostatProperties(udi_interface.Node):
         'SETMUTE': setMute,
         'SETMENULOCK': setMenuLock,
         'SETMASTER': setMaster,
+        'SETRETAIN': set_retain_mode,
     }
 
 

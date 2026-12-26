@@ -24,21 +24,20 @@ import time
 from yolinkHubV3 import YoLinkHub
 
 class udiYoBatteryHub(udi_interface.Node):
-    from udiYolinkLib import my_setDriver, start_done, configDoneHandler,  wait_for_node_done, node_queue, checkNameSync, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online, runCmd
-    '''
-       drivers = [
-            'ST' =  Powered
-            'GV1' = Battery Level
-            'GV30' = Online
-            ]
+    from udiYolinkLib import (
+        my_setDriver, start_done, configDoneHandler, wait_for_node_done,
+        node_queue, checkNameSync, apply_profile_driver_names,
+        set_offline_notice, clear_offline_notice, wait_for_device_online,
+        runCmd, init_retain_tracking, has_retained_driver,
+        refresh_retain_driver, load_and_restore_retained_state, persist_state,
+        set_retain_mode,
+    )
 
-    ''' 
-    
-    
     id = 'YOHUBBAT'
     drivers = [
             {'driver': 'ST', 'value': 99, 'uom': 25, 'name': 'Supply Status'},
             {'driver': 'GV0', 'value': 99, 'uom': 25, 'name': 'Battery Status'},
+            {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
             {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},
             {'driver': 'GV20', 'value': 99, 'uom': 25, 'name': 'Connection State'},   
             {'driver': 'TIME', 'value': 0, 'uom': 151, 'name': 'Last device update'},
@@ -58,6 +57,7 @@ class udiYoBatteryHub(udi_interface.Node):
         self.system_ready=False
         self._update_lock = threading.Lock()
         self.n_queue = [] 
+        self.init_retain_tracking()
         
         #self.Parameters = Custom(polyglot, 'customparams')
         # subscribe to the events we want
@@ -73,6 +73,7 @@ class udiYoBatteryHub(udi_interface.Node):
         self.poly.addNode(self, conn_status = None, rename = True)
         self.wait_for_node_done()
         self.node = self.poly.getNode(address)
+        self.load_and_restore_retained_state()
         self.adr_list = [address]
         self.node_ready = True
     
@@ -94,10 +95,13 @@ class udiYoBatteryHub(udi_interface.Node):
             self.clear_offline_notice()
         else:
             logging.warning(f'Device {self.name} is offline at start')
+            self._was_offline = True
             self.set_offline_notice()
             self.my_setDriver('GV30', 0)
-            self.my_setDriver('ST', 0)
+            if not self.has_retained_driver('ST'):
+                self.my_setDriver('ST', 0)
             self.my_setDriver('GV20', 2)
+        self.refresh_retain_driver(force=True)
         time.sleep(1)
         self.start_done()
 
@@ -106,6 +110,7 @@ class udiYoBatteryHub(udi_interface.Node):
 
     def stop (self):
         logging.info('Stop udiYoBatteryHub')
+        self.persist_state(force=True)
         #self.my_setDriver('ST', 0)
         self.my_setDriver('GV30', 0)
 
@@ -165,7 +170,10 @@ class udiYoBatteryHub(udi_interface.Node):
                     self.my_setDriver('GV20', 1)
                 else:
                     self.my_setDriver('GV20', 0)
+                self.refresh_retain_driver(force=False)
+                self.persist_state()
             else:
+                self._was_offline = True
                 self.my_setDriver('GV30', 0)
                 self.my_setDriver('GV20', 2)
                 #self.pollDelays()
@@ -180,6 +188,7 @@ class udiYoBatteryHub(udi_interface.Node):
 
     def update(self, command = None):
         logging.info('udiYoHub Update Status')
+        self.refresh_retain_driver(force=True)
         hub = self._get_hub('update')
         if hub is None:
             return
@@ -189,16 +198,25 @@ class udiYoBatteryHub(udi_interface.Node):
 
     commands = {
                 'UPDATE': update,
+                'SETRETAIN': set_retain_mode,
                 }
 
 
 
 class udiYoHub(udi_interface.Node):
-    from udiYolinkLib import my_setDriver, start_done, configDoneHandler, wait_for_node_done, node_queue, checkNameSync, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online, runCmd
+    from udiYolinkLib import (
+        my_setDriver, start_done, configDoneHandler, wait_for_node_done,
+        node_queue, checkNameSync, apply_profile_driver_names,
+        set_offline_notice, clear_offline_notice, wait_for_device_online,
+        runCmd, init_retain_tracking, has_retained_driver,
+        refresh_retain_driver, load_and_restore_retained_state, persist_state,
+        set_retain_mode,
+    )
     id = 'YOHUB'
     drivers = [
             #{'driver': 'GV0', 'value': 99, 'uom': 25},
             {'driver': 'ST', 'value': 0, 'uom': 25, 'name': 'Status'},
+            {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
             {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},
             {'driver': 'GV20', 'value': 99, 'uom': 25, 'name': 'Connection State'},   
             {'driver': 'TIME', 'value': 0, 'uom': 151, 'name': 'Last device update'},
@@ -225,6 +243,7 @@ class udiYoHub(udi_interface.Node):
         self.system_ready=False
         self._update_lock = threading.Lock()
         self.n_queue = [] 
+        self.init_retain_tracking()
         
         #self.Parameters = Custom(polyglot, 'customparams')
         # subscribe to the events we want
@@ -241,6 +260,7 @@ class udiYoHub(udi_interface.Node):
         self.poly.addNode(self, conn_status = None, rename = True)
         self.wait_for_node_done()
         self.node = self.poly.getNode(address)
+        self.load_and_restore_retained_state()
         self.adr_list = [address]
         self.node_ready = True
     
@@ -264,10 +284,13 @@ class udiYoHub(udi_interface.Node):
             self.clear_offline_notice()
         else:
             logging.warning(f'Device {self.name} is offline at start')
+            self._was_offline = True
             self.set_offline_notice()
             self.my_setDriver('GV30', 0)
-            self.my_setDriver('ST', 0)
+            if not self.has_retained_driver('ST'):
+                self.my_setDriver('ST', 0)
             self.my_setDriver('GV20', 2)
+        self.refresh_retain_driver(force=True)
 
         
         #if not self.yoHub.online:
@@ -281,6 +304,7 @@ class udiYoHub(udi_interface.Node):
 
     def stop (self):
         logging.info('Stop udiYoHub')
+        self.persist_state(force=True)
         self.my_setDriver('ST', 0)
         self.my_setDriver('GV30', 0)
 
@@ -333,8 +357,11 @@ class udiYoHub(udi_interface.Node):
                     self.my_setDriver('GV20', 1)
                 else:
                     self.my_setDriver('GV20', 0)
+                self.refresh_retain_driver(force=False)
+                self.persist_state()
 
             else:
+                self._was_offline = True
                 self.my_setDriver('ST', 0,type=message_type)
                 self.my_setDriver('GV30', 0, type=message_type)
                 self.my_setDriver('GV20', 2)
@@ -350,6 +377,7 @@ class udiYoHub(udi_interface.Node):
 
     def update(self, command = None):
         logging.info('udiYoHub Update Status')
+        self.refresh_retain_driver(force=True)
         hub = self._get_hub('update')
         if hub is None:
             return
@@ -359,6 +387,7 @@ class udiYoHub(udi_interface.Node):
 
     commands = {
                 'UPDATE': update,
+                'SETRETAIN': set_retain_mode,
                 }
 
 

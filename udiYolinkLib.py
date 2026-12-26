@@ -448,6 +448,26 @@ def my_setDriver(self, key, value, UOM=None, force=None, type=None):
                             self.node.setDriver(key, value, True, force, uom=UOM)
                         else:
                             self.node.setDriver(key, value, True, force)
+                    if (
+                        key not in ('GV20', 'GV30', 'GV29')
+                        and value not in (None, '', 99, '99')
+                        and not (key == 'TIME' and value == 0)
+                        and isinstance(value, (str, int, float, bool))
+                    ):
+                        last_vals = getattr(self, '_last_driver_values', None)
+                        if not isinstance(last_vals, dict):
+                            last_vals = {}
+                            self._last_driver_values = last_vals
+                        resolved_uom = UOM if isinstance(UOM, int) else None
+                        if resolved_uom is None:
+                            for item in self.drivers:
+                                if item.get('driver') == key and isinstance(item.get('uom'), int):
+                                    resolved_uom = item['uom']
+                                    break
+                        entry = {'value': value}
+                        if isinstance(resolved_uom, int):
+                            entry['uom'] = resolved_uom
+                        last_vals[key] = entry
             else:
                 logging.debug(f'Passed driver {key} does not exist in {self.drivers}')
 
@@ -937,6 +957,17 @@ from udiNodeState import (
     int_to_retain_mode,
     restore_node_drivers,
     save_all_node_states,
+    extract_command_value,
+    init_retain_tracking,
+    get_retain_driver_id,
+    has_retained_driver,
+    refresh_retain_driver,
+    collect_retained_drivers,
+    load_and_restore_retained_state,
+    persist_state,
+    set_retain_mode,
+    apply_retained_state,
+    handle_retained_recovery,
 )
 
 

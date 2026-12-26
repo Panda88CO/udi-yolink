@@ -712,3 +712,302 @@ def save_all_node_states(poly):
     if flushed:
         logging.info(f'udiNodeState: flushed retained state for {flushed} node(s) during shutdown')
     return flushed
+
+
+_RETAIN_EXCLUDED_DRIVERS = frozenset(('GV20', 'GV30', 'GV29'))
+
+
+def extract_command_value(self, command, query_prefix='RETAINMODE'):
+    """Extract a scalar command value from command['value'] or command['query']."""
+    if not isinstance(command, dict):
+        return None
+    raw_val = command.get('value')
+    if raw_val is None:
+        query = command.get('query')
+        if isinstance(query, dict):
+            raw_val = query.get(f'{query_prefix}.uom25')
+            if raw_val is None:
+                prefix_upper = str(query_prefix).upper()
+                for k, v in query.items():
+                    if isinstance(k, str) and k.upper().startswith(prefix_upper):
+                        raw_val = v
+                        break
+            if raw_val is None and query:
+                raw_val = next(iter(query.values()), None)
+    return raw_val
+
+
+def init_retain_tracking(self):
+    """Idempotently initialize per-node retention runtime state attributes."""
+    if not isinstance(getattr(self, '_retained_state', None), dict):
+        self._retained_state = {}
+    if not hasattr(self, '_was_offline'):
+        self._was_offline = False
+    if not hasattr(self, '_last_active_restore_ts'):
+        self._last_active_restore_ts = 0.0
+    if not hasattr(self, '_restoring_state'):
+        self._restoring_state = False
+    if not isinstance(getattr(self, '_last_driver_values', None), dict):
+        self._last_driver_values = {}
+
+
+def get_retain_driver_id(self):
+    """Return the driver ID storing the retain mode for this node."""
+    drv_id = getattr(self, '_RETAIN_DRIVER_ID', 'GV29')
+    return drv_id if isinstance(drv_id, str) and drv_id else 'GV29'
+
+
+def has_retained_driver(self, driver_id='ST'):
+    """Return True if a non-sentinel retained value exists for driver_id when mode != 'off'."""
+    if get_node_retain_mode(self) == 'off':
+        return False
+    retained = getattr(self, '_retained_state', None)
+    if not isinstance(retained, dict):
+        return False
+    drivers = retained.get('drivers')
+    if isinstance(drivers, dict) and driver_id in drivers:
+        entry = drivers[driver_id]
+        val = entry.get('value') if isinstance(entry, dict) else entry
+        if _is_real_scalar(val) and val not in _UNKNOWN_SENTINELS:
+            return True
+    if driver_id == 'ST':
+        state = retained.get('state')
+        if isinstance(state, dict) and state:
+            for val in state.values():
+                if _is_real_scalar(val) and val not in _UNKNOWN_SENTINELS:
+                    return True
+    return False
+
+
+def refresh_retain_driver(self, force=True):
+    """Report the node's retain mode driver (GV29 by default) to IoX/eisy-ui."""
+    mode = get_node_retain_mode(self)
+    drv_id = get_retain_driver_id(self)
+    if hasattr(self, 'my_setDriver') and callable(self.my_setDriver):
+        self.my_setDriver(drv_id, retain_mode_to_int(mode), 25, force=force)
+
+
+def collect_retained_drivers(self, extra_drivers=None, exclude=None):
+    """Collect last reported valid driver values for passive retention."""
+    drv_id = get_retain_driver_id(self)
+    excluded = set(_RETAIN_EXCLUDED_DRIVERS)
+    excluded.add(drv_id)
+    if exclude:
+        excluded.update(exclude)
+
+    collected = {}
+    last_vals = getattr(self, '_last_driver_values', None)
+    if isinstance(last_vals, dict):
+        for drv, entry in last_vals.items():
+            if not isinstance(drv, str) or drv in excluded:
+                continue
+            if isinstance(entry, dict):
+                val = entry.get('value')
+                uom = entry.get('uom')
+            else:
+                val = entry
+                uom = None
+            if not _is_real_scalar(val) or val in _UNKNOWN_SENTINELS:
+                continue
+            if drv == 'TIME' and val == 0:
+                continue
+            item = {'value': val}
+            if isinstance(uom, int):
+                item['uom'] = uom
+            collected[drv] = item
+
+    if isinstance(extra_drivers, dict):
+        for drv, entry in extra_drivers.items():
+            if not isinstance(drv, str) or drv in excluded:
+                continue
+            if isinstance(entry, dict):
+                val = entry.get('value')
+                uom = entry.get('uom')
+            else:
+                val = entry
+                uom = None
+            if not _is_real_scalar(val) or val in _UNKNOWN_SENTINELS:
+                continue
+            if drv == 'TIME' and val == 0:
+                continue
+            item = {'value': val}
+            if isinstance(uom, int):
+                item['uom'] = uom
+            collected[drv] = item
+
+    return collected
+
+
+def load_and_restore_retained_state(self):
+    """Load persisted node state, update retain mode driver, restore attrs and drivers."""
+    init_retain_tracking(self)
+    driver_map = getattr(self, '_RETAIN_DRIVER_MAP', None)
+    legacy_keys = getattr(self, '_RETAIN_LEGACY_KEYS', None)
+    record = load_node_state(self, driver_map=driver_map, legacy_keys=legacy_keys)
+    self._retained_state = record if isinstance(record, dict) else {}
+    refresh_retain_driver(self, force=True)
+    if get_node_retain_mode(self) == 'off':
+        return {}
+
+    restore_attrs = getattr(self, '_restore_retained_attrs', None)
+    if callable(restore_attrs):
+        try:
+            restore_attrs(
+                self._retained_state.get('state', {}),
+                self._retained_state.get('params', {}),
+            )
+        except Exception as e:
+            logging.debug(f'udiNodeState: _restore_retained_attrs failed for {_safe_address(self)}: {e}')
+
+    allowed_fn = getattr(self, '_get_retain_allowed_drivers', None)
+    if callable(allowed_fn):
+        allowed = allowed_fn()
+    elif getattr(self, '_RETAIN_ALLOWED_DRIVERS', None) is not None:
+        allowed = getattr(self, '_RETAIN_ALLOWED_DRIVERS')
+    else:
+        drv_id = get_retain_driver_id(self)
+        excluded = set(_RETAIN_EXCLUDED_DRIVERS)
+        excluded.add(drv_id)
+        allowed = tuple(
+            d.get('driver')
+            for d in getattr(self, 'drivers', ())
+            if isinstance(d, dict) and d.get('driver') and d.get('driver') not in excluded
+        )
+
+    restore_node_drivers(self, self._retained_state, allowed_drivers=allowed)
+    return self._retained_state
+
+
+def persist_state(self, force=False, **overrides):
+    """Persist node state, params, and tracked drivers according to retain mode."""
+    if get_node_retain_mode(self) == 'off':
+        return False
+
+    init_retain_tracking(self)
+    state_payload = {}
+    params_payload = {}
+    extra_drivers = None
+
+    snap_fn = getattr(self, '_collect_retain_snapshot', None)
+    if callable(snap_fn):
+        snap = snap_fn(**overrides)
+        if isinstance(snap, tuple):
+            if len(snap) == 2:
+                state_payload, params_payload = snap
+            elif len(snap) >= 3:
+                state_payload, params_payload, extra_drivers = snap[0], snap[1], snap[2]
+
+    drivers_payload = collect_retained_drivers(self, extra_drivers=extra_drivers)
+    saved = save_node_state(
+        self,
+        state=state_payload if isinstance(state_payload, dict) else {},
+        params=params_payload if isinstance(params_payload, dict) else {},
+        drivers=drivers_payload,
+        merge=True,
+        force=force,
+    )
+    cached = getattr(self, '_retained_state_record', None)
+    if isinstance(cached, dict):
+        self._retained_state = cached
+    return saved
+
+
+def set_retain_mode(self, command):
+    """Handle IoX SETRETAIN command and persist the updated retention mode."""
+    logging.debug(f'set_retain_mode {command}')
+    raw_val = extract_command_value(self, command, 'RETAINMODE')
+    mode = int_to_retain_mode(raw_val)
+    if mode is None:
+        logging.error(f'{type(self).__name__} set_retain_mode invalid value in command: {command}')
+        return
+    saved_mode = set_node_retain_mode(self, mode)
+    if saved_mode is None:
+        return
+    cached = getattr(self, '_retained_state_record', None)
+    if isinstance(cached, dict):
+        self._retained_state = cached
+    refresh_retain_driver(self, force=True)
+    if saved_mode != 'off':
+        persist_fn = getattr(self, 'persist_state', None)
+        if callable(persist_fn):
+            persist_fn(force=True)
+        else:
+            persist_state(self, force=True)
+    logging.info(f'{type(self).__name__} ({_safe_address(self)}) retain mode set to {saved_mode}')
+
+
+def apply_retained_state(self, reason='startup'):
+    """Actively reconcile retained state/params on startup, reconnect, or power restore."""
+    init_retain_tracking(self)
+    mode = get_node_retain_mode(self)
+    if mode not in ('params', 'state', 'all'):
+        return False
+    if reason in ('reconnect', 'power_restore') and (time.time() - self._last_active_restore_ts) < 30.0:
+        return False
+
+    reconcile_fn = getattr(self, '_reconcile_retained_state', None)
+    if not callable(reconcile_fn):
+        return False
+
+    retained = self._retained_state if isinstance(self._retained_state, dict) else {}
+    state = retained.get('state', {}) if isinstance(retained.get('state'), dict) else {}
+    params = retained.get('params', {}) if isinstance(retained.get('params'), dict) else {}
+
+    self._restoring_state = True
+    try:
+        reconciled = reconcile_fn(mode, state, params, reason)
+        if reconciled:
+            self._last_active_restore_ts = time.time()
+            detail = ', '.join(str(item) for item in reconciled) if isinstance(reconciled, (list, tuple)) else str(reconciled)
+            logging.info(
+                '%s (%s) active restore (%s, mode=%s): %s',
+                type(self).__name__,
+                _safe_address(self),
+                reason,
+                mode,
+                detail,
+            )
+        return bool(reconciled)
+    finally:
+        self._restoring_state = False
+
+
+def handle_retained_recovery(self, device, message_type=None, message_action=None, check_blink=False):
+    """Detect reconnect/reinit/power-blink recovery and trigger active restore when needed."""
+    init_retain_tracking(self)
+    recovered_from_offline = bool(getattr(self, '_was_offline', False))
+    reinit_event = (
+        (isinstance(message_action, str) and message_action.lower() == 'setinitstate')
+        or (getattr(device, 'reinit_detected', False) is True)
+    )
+    if getattr(device, 'reinit_detected', False) is True:
+        device.reinit_detected = False
+
+    brief_power_blink = False
+    is_report = (
+        message_type == 'event'
+        and isinstance(message_action, str)
+        and message_action.lower() == 'report'
+    )
+    if check_blink and is_report and not recovered_from_offline and not reinit_event:
+        detect_fn = getattr(self, '_detect_power_blink', None)
+        if callable(detect_fn):
+            try:
+                brief_power_blink = bool(
+                    detect_fn(device, get_node_retain_mode(self), self._retained_state)
+                )
+            except Exception as e:
+                logging.debug(f'udiNodeState: _detect_power_blink failed for {_safe_address(self)}: {e}')
+
+    if recovered_from_offline:
+        self._was_offline = False
+        apply_retained_state(self, reason='reconnect')
+    elif reinit_event or brief_power_blink:
+        apply_retained_state(self, reason='power_restore')
+
+    return bool(
+        getattr(self, '_restoring_state', False)
+        or recovered_from_offline
+        or reinit_event
+        or brief_power_blink
+    )

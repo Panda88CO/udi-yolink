@@ -24,17 +24,34 @@ from yolinkLockV3 import YoLinkLock
 
 
 class udiYoLockV2(udi_interface.Node):
-    from udiYolinkLib import my_setDriver, start_done, configDoneHandler,  save_cmd_state, retrieve_cmd_state, bool2ISY, prep_schedule, activate_schedule, update_schedule_data, node_queue, wait_for_node_done, mask2key, checkNameSync, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online, runCmd
+    from udiYolinkLib import (
+        my_setDriver, start_done, configDoneHandler, save_cmd_state,
+        retrieve_cmd_state, bool2ISY, prep_schedule, activate_schedule,
+        update_schedule_data, node_queue, wait_for_node_done, mask2key,
+        checkNameSync, apply_profile_driver_names, set_offline_notice,
+        clear_offline_notice, wait_for_device_online, runCmd,
+        init_retain_tracking, has_retained_driver, refresh_retain_driver,
+        load_and_restore_retained_state, persist_state, set_retain_mode,
+        apply_retained_state, handle_retained_recovery,
+    )
 
     id = 'YOLOCKV2'
-    '''
-       drivers = [
-            'GV0' = LockState
-            'GV1' = Battery
-            'GV2' = DoorBell
-            'ST' = Online
-            ]
-    ''' 
+
+    _RETAIN_DRIVER_MAP = {
+        'ST': {
+            'section': 'state',
+            'key': 'lock',
+            'uom': 25,
+            'transform': lambda v: 'locked' if int(v) == 1 else ('unlocked' if int(v) == 0 else None),
+        },
+        'GV0': {
+            'section': 'state',
+            'key': 'lock',
+            'uom': 25,
+            'transform': lambda v: 'locked' if int(v) == 1 else ('unlocked' if int(v) == 0 else None),
+        },
+    }
+
     drivers = [
             {'driver': 'GV0', 'value': 99, 'uom': 25, 'name': 'Lock State (legacy)'},
             {'driver': 'GV1', 'value': 0, 'uom': 25, 'name': 'Battery Level'}, 
@@ -43,6 +60,7 @@ class udiYoLockV2(udi_interface.Node):
             {'driver': 'GV4', 'value': 0, 'uom': 25, 'name': 'Lock Action'}, 
             {'driver': 'GV5', 'value': 98, 'uom': 25, 'name': 'Source'},            
             {'driver': 'ST', 'value': 0, 'uom': 25, 'name': 'Lock State'},
+            {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
             {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},
             {'driver': 'GV20', 'value': 99, 'uom': 25, 'name': 'Connection State'},
              {'driver': 'TIME', 'value' :0, 'uom': 151, 'name': 'Last device update'},            
@@ -65,6 +83,7 @@ class udiYoLockV2(udi_interface.Node):
         self._update_lock = threading.Lock()
         self.last_state = ''
         self._last_reported_lock_state = None
+        self.init_retain_tracking()
         self.powerSupported = True # assume
         if deviceInfo.get('type') in ['LockV2']:
             self.isLockV2 = True
@@ -83,6 +102,7 @@ class udiYoLockV2(udi_interface.Node):
         self.poly.addNode(self, conn_status = None, rename = True)
         self.wait_for_node_done()
         self.node = self.poly.getNode(address)
+        self.load_and_restore_retained_state()
         self.adr_list = []
         self.adr_list.append(address)
         self.node_ready = True
@@ -106,20 +126,55 @@ class udiYoLockV2(udi_interface.Node):
         if self.yoLock.check_system_online():
             self.clear_offline_notice()
             self.my_setDriver('GV30', 1)
+            self.apply_retained_state(reason='startup')
         else:
             logging.warning(f'Device {self.name} is offline at start')
+            self._was_offline = True
             self.set_offline_notice()
             self.my_setDriver('GV30', 0)
-            self.my_setDriver('ST', 0)
+            if not self.has_retained_driver('ST'):
+                self.my_setDriver('ST', 0)
             self.my_setDriver('GV20', 2)
+        self.refresh_retain_driver(force=True)
         self.start_done()
 
     def stop (self):
         logging.info('Stop udiYoLock')
+        self.persist_state(force=True)
         self.my_setDriver('GV30', 0)
         lock = self.yoLock
         if lock is not None:
             lock.shut_down()
+
+    def _restore_retained_attrs(self, state, params):
+        norm = self._normalize_lock_state(state.get('lock'))
+        if norm in ('locked', 'unlocked'):
+            self.last_state = norm
+
+    def _collect_retain_snapshot(self, lock=None):
+        norm = self._normalize_lock_state(lock) if lock is not None else self._normalize_lock_state(self.last_state)
+        state_payload = {}
+        extra_drivers = {}
+        if norm in ('locked', 'unlocked'):
+            state_payload['lock'] = norm
+            val = 1 if norm == 'locked' else 0
+            extra_drivers['ST'] = {'value': val, 'uom': 25}
+            extra_drivers['GV0'] = {'value': val, 'uom': 25}
+        return state_payload, {}, extra_drivers
+
+    def _reconcile_retained_state(self, mode, state, params, reason):
+        if mode not in ('state', 'all'):
+            return []
+        lock = self._get_lock('_reconcile_retained_state')
+        if lock is None or not lock.check_system_online():
+            return []
+        target = self._normalize_lock_state(state.get('lock'))
+        if target in ('locked', 'unlocked'):
+            live = self._normalize_lock_state(lock.get_data('lock', 'state'))
+            if live != target:
+                lock.setState('LOCK' if target == 'locked' else 'UNLOCK')
+                return [f'lock={target}']
+        return []
 
     def _get_lock(self, caller):
         if self.yoLock is None:
@@ -199,8 +254,10 @@ class udiYoLockV2(udi_interface.Node):
             message_action = message_info[1] # if event some data may not be updated 
             unix_time = lock.get_report_time('reportAt')
             self.my_setDriver('TIME', unix_time, 151)
+            self.refresh_retain_driver(force=False)
 
             if  lock.check_system_online():
+                skip_persist = self.handle_retained_recovery(lock, message_type, message_action)
                 state = str(lock.get_data('lock','state'))
                 logging.debug('LockV2 state: {}'.format(state))
                 if state in ['lock','locked'] :
@@ -213,7 +270,8 @@ class udiYoLockV2(udi_interface.Node):
                     self.my_setDriver('GV0', 99)
                     self.my_setDriver('ST', 99)
 
-                self.last_state = state
+                if not skip_persist:
+                    self.last_state = state
                 self._report_lock_state_change(state)
                 battery = lock.get_data('battery')
                 self.my_setDriver('GV1', battery, type=message_type)
@@ -250,7 +308,10 @@ class udiYoLockV2(udi_interface.Node):
                     self.my_setDriver('GV20', 1)
                 else:
                     self.my_setDriver('GV20', 0)
+                if not skip_persist:
+                    self.persist_state(lock=self._normalize_lock_state(state))
             else:
+                self._was_offline = True
                 self.my_setDriver('GV30', 0)
                 self.my_setDriver('GV20', 2)
             
@@ -280,6 +341,8 @@ class udiYoLockV2(udi_interface.Node):
         if lock is None:
             return
         lock.setState('LOCK')
+        self.last_state = 'locked'
+        self.persist_state(lock='locked')
 
     def set_unlock(self, command = None):
         logging.info('udiYoLock set_unlock')
@@ -287,6 +350,8 @@ class udiYoLockV2(udi_interface.Node):
         if lock is None:
             return
         lock.setState('UNLOCK')
+        self.last_state = 'unlocked'
+        self.persist_state(lock='unlocked')
 
     def lockControl(self, command):
         lock = self._get_lock('lockControl')
@@ -296,13 +361,18 @@ class udiYoLockV2(udi_interface.Node):
         logging.info('udiYoLock lockControl - {}'.format(ctrl))
         if ctrl == 1:
             lock.setState('LOCK')
+            self.last_state = 'locked'
+            self.persist_state(lock='locked')
         elif ctrl == 0:
             lock.setState('UNLOCK')
+            self.last_state = 'unlocked'
+            self.persist_state(lock='unlocked')
 
 
         
     def update(self, command = None):
         logging.info('Update Status Executed')
+        self.refresh_retain_driver(force=True)
         lock = self._get_lock('update')
         if lock is None:
             return
@@ -316,21 +386,39 @@ class udiYoLockV2(udi_interface.Node):
                 'LOCK'   : set_lock,
                 'UNLOCK' : set_unlock,
                 'LOCKCTRL' : lockControl, 
+                'SETRETAIN': set_retain_mode,
                 }
 
 
 class udiYoLock(udi_interface.Node):
-    from udiYolinkLib import my_setDriver, start_done, configDoneHandler, save_cmd_state, retrieve_cmd_state, bool2ISY, prep_schedule, activate_schedule, update_schedule_data, node_queue, wait_for_node_done, mask2key, checkNameSync, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online, runCmd
+    from udiYolinkLib import (
+        my_setDriver, start_done, configDoneHandler, save_cmd_state,
+        retrieve_cmd_state, bool2ISY, prep_schedule, activate_schedule,
+        update_schedule_data, node_queue, wait_for_node_done, mask2key,
+        checkNameSync, apply_profile_driver_names, set_offline_notice,
+        clear_offline_notice, wait_for_device_online, runCmd,
+        init_retain_tracking, has_retained_driver, refresh_retain_driver,
+        load_and_restore_retained_state, persist_state, set_retain_mode,
+        apply_retained_state, handle_retained_recovery,
+    )
 
     id = 'YOLOCK'
-    '''
-       drivers = [
-            'GV0' = LockState
-            'GV1' = Battery
-            'GV2' = DoorBell
-            'ST' = Online
-            ]
-    ''' 
+
+    _RETAIN_DRIVER_MAP = {
+        'ST': {
+            'section': 'state',
+            'key': 'lock',
+            'uom': 25,
+            'transform': lambda v: 'locked' if int(v) == 1 else ('unlocked' if int(v) == 0 else None),
+        },
+        'GV0': {
+            'section': 'state',
+            'key': 'lock',
+            'uom': 25,
+            'transform': lambda v: 'locked' if int(v) == 1 else ('unlocked' if int(v) == 0 else None),
+        },
+    }
+
     drivers = [
             {'driver': 'GV0', 'value': 99, 'uom': 25, 'name': 'Lock State (legacy)'},
             {'driver': 'GV1', 'value': 0, 'uom': 25, 'name': 'Battery Level'}, 
@@ -339,6 +427,7 @@ class udiYoLock(udi_interface.Node):
             #{'driver': 'GV4', 'value': 0, 'uom': 25}, 
             #{'driver': 'GV5', 'value': 98, 'uom': 25},            
             {'driver': 'ST', 'value': 0, 'uom': 25, 'name': 'Lock State'},
+            {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
             {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},
             {'driver': 'GV20', 'value': 99, 'uom': 25, 'name': 'Connection State'},
              {'driver': 'TIME', 'value' :0, 'uom': 151, 'name': 'Last device update'},            
@@ -361,6 +450,7 @@ class udiYoLock(udi_interface.Node):
         self._update_lock = threading.Lock()
         self.last_state = ''
         self._last_reported_lock_state = None
+        self.init_retain_tracking()
         self.powerSupported = True # assume
         if deviceInfo.get('type') in ['LockV2']:
             self.isLockV2 = True
@@ -379,6 +469,7 @@ class udiYoLock(udi_interface.Node):
         self.poly.addNode(self, conn_status = None, rename = True)
         self.wait_for_node_done()
         self.node = self.poly.getNode(address)
+        self.load_and_restore_retained_state()
         self.adr_list = []
         self.adr_list.append(address)
         self.node_ready = True
@@ -400,20 +491,55 @@ class udiYoLock(udi_interface.Node):
         if self.yoLock.check_system_online():
             self.clear_offline_notice()
             self.my_setDriver('GV30', 1)
+            self.apply_retained_state(reason='startup')
         else:
             logging.warning(f'Device {self.name} is offline at start')
+            self._was_offline = True
             self.set_offline_notice()
             self.my_setDriver('GV30', 0)
-            self.my_setDriver('ST', 0)
+            if not self.has_retained_driver('ST'):
+                self.my_setDriver('ST', 0)
             self.my_setDriver('GV20', 2)
+        self.refresh_retain_driver(force=True)
         self.system_ready=True
 
     def stop (self):
         logging.info('Stop udiYoLock')
+        self.persist_state(force=True)
         self.my_setDriver('GV30', 0)
         lock = self.yoLock
         if lock is not None:
             lock.shut_down()
+
+    def _restore_retained_attrs(self, state, params):
+        norm = self._normalize_lock_state(state.get('lock'))
+        if norm in ('locked', 'unlocked'):
+            self.last_state = norm
+
+    def _collect_retain_snapshot(self, lock=None):
+        norm = self._normalize_lock_state(lock) if lock is not None else self._normalize_lock_state(self.last_state)
+        state_payload = {}
+        extra_drivers = {}
+        if norm in ('locked', 'unlocked'):
+            state_payload['lock'] = norm
+            val = 1 if norm == 'locked' else 0
+            extra_drivers['ST'] = {'value': val, 'uom': 25}
+            extra_drivers['GV0'] = {'value': val, 'uom': 25}
+        return state_payload, {}, extra_drivers
+
+    def _reconcile_retained_state(self, mode, state, params, reason):
+        if mode not in ('state', 'all'):
+            return []
+        lock = self._get_lock('_reconcile_retained_state')
+        if lock is None or not lock.check_system_online():
+            return []
+        target = self._normalize_lock_state(state.get('lock'))
+        if target in ('locked', 'unlocked'):
+            live = self._normalize_lock_state(lock.get_data('state', 'state'))
+            if live != target:
+                lock.setState('LOCK' if target == 'locked' else 'UNLOCK')
+                return [f'lock={target}']
+        return []
 
     def _get_lock(self, caller):
         if self.yoLock is None:
@@ -468,8 +594,10 @@ class udiYoLock(udi_interface.Node):
             message_action = message_info[1] # if event some data may not be updated 
             unix_time = lock.get_report_time('reportAt')
             self.my_setDriver('TIME', unix_time, 151)
+            self.refresh_retain_driver(force=False)
 
             if  lock.check_system_online():
+                skip_persist = self.handle_retained_recovery(lock, message_type, message_action)
                 state = str(lock.get_data('state', 'state'))
                 logging.debug('Lock state: {}'.format(state))
                 if state in ['lock','locked'] :
@@ -482,7 +610,8 @@ class udiYoLock(udi_interface.Node):
                     self.my_setDriver('GV0', 99)
                     self.my_setDriver('ST', 99)
 
-                self.last_state = state
+                if not skip_persist:
+                    self.last_state = state
                 self._report_lock_state_change(state)
                 battery = lock.get_data('battery', 'state')
                 self.my_setDriver('GV1', battery, type=message_type)
@@ -502,7 +631,10 @@ class udiYoLock(udi_interface.Node):
                     self.my_setDriver('GV20', 1)
                 else:
                     self.my_setDriver('GV20', 0)
+                if not skip_persist:
+                    self.persist_state(lock=self._normalize_lock_state(state))
             else:
+                self._was_offline = True
                 self.my_setDriver('GV30', 0)
                 self.my_setDriver('GV20', 2)
             
@@ -541,6 +673,8 @@ class udiYoLock(udi_interface.Node):
         if lock is None:
             return
         lock.setState('UNLOCK')
+        self.last_state = 'unlocked'
+        self.persist_state(lock='unlocked')
 
 
 
@@ -553,14 +687,19 @@ class udiYoLock(udi_interface.Node):
         ctrl = int(command.get('value'))     
         if ctrl == 1:
             lock.setState('LOCK')
+            self.last_state = 'locked'
+            self.persist_state(lock='locked')
         elif ctrl == 0:
             lock.setState('UNLOCK')
+            self.last_state = 'unlocked'
+            self.persist_state(lock='unlocked')
       
         
         
         
     def update(self, command = None):
         logging.info('Update Status Executed')
+        self.refresh_retain_driver(force=True)
         lock = self._get_lock('update')
         if lock is None:
             return
@@ -574,6 +713,7 @@ class udiYoLock(udi_interface.Node):
                 'LOCK'   : set_lock,
                 'UNLOCK' : set_unlock,
                 'LOCKCTRL' : lockControl,
+                'SETRETAIN': set_retain_mode,
                 }
 
 

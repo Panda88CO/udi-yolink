@@ -170,19 +170,20 @@ class udiYoInfraredCode(udi_interface.Node):
 
 
 class udiYoInfraredRemoter(udi_interface.Node):
-    from udiYolinkLib import my_setDriver, start_done, configDoneHandler,  update_schedule_data, node_queue, wait_for_node_done, set_node_custom, get_node_custom, checkNameSync as sharedCheckNameSync, saveCurrentNodeNames, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online, runCmd
+    from udiYolinkLib import (
+        my_setDriver, start_done, configDoneHandler, update_schedule_data,
+        node_queue, wait_for_node_done, set_node_custom, get_node_custom,
+        checkNameSync as sharedCheckNameSync, saveCurrentNodeNames,
+        apply_profile_driver_names, set_offline_notice, clear_offline_notice,
+        wait_for_device_online, runCmd, init_retain_tracking,
+        has_retained_driver, refresh_retain_driver,
+        load_and_restore_retained_state, persist_state, set_retain_mode,
+    )
 
-
-    '''
-       drivers = [
-            'GV0' = Nbr codes
-            'GV1' = Battery Level
-            'GV2' = Command status
-            ]
-    ''' 
     id = 'YOIRREMOTE'
     drivers = [
             {'driver': 'ST', 'value': 0, 'uom': 25, 'name': 'Last Command Status'},
+            {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
             {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},
             {'driver': 'GV0', 'value': 0, 'uom': 56, 'name': 'Number of Learned codes'},
             {'driver': 'GV1', 'value': 0, 'uom': 25, 'name': 'Battery Level (legacy)'},
@@ -213,6 +214,7 @@ class udiYoInfraredRemoter(udi_interface.Node):
         self.sub_nodes_ready = False
         self._update_lock = threading.Lock()
         self.powerSupported = True # assume 
+        self.init_retain_tracking()
         self.n_queue = []     
 
         self.poly.subscribe(polyglot.START, self.start, self.address)
@@ -226,6 +228,7 @@ class udiYoInfraredRemoter(udi_interface.Node):
         self.poly.addNode(self, conn_status = None, rename = True)
         self.wait_for_node_done()
         self.node = self.poly.getNode(address)
+        self.load_and_restore_retained_state()
         # persist or restore parent node name
         try:
             saved = self.get_node_custom('saved_name')
@@ -285,10 +288,13 @@ class udiYoInfraredRemoter(udi_interface.Node):
             self.my_setDriver('GV30', 1)
         else:
             logging.warning(f'Device {self.name} is offline at start')
+            self._was_offline = True
             self.set_offline_notice()
             self.my_setDriver('GV30', 0)
-            self.my_setDriver('ST', 0)
+            if not self.has_retained_driver('ST'):
+                self.my_setDriver('ST', 0)
             self.my_setDriver('GV20', 2)
+        self.refresh_retain_driver(force=True)
         code_dict_temp = self.yoIRrem.get_code_dict()
         logging.debug(f'Code dict temp: {code_dict_temp}')
         time.sleep(2)
@@ -310,6 +316,7 @@ class udiYoInfraredRemoter(udi_interface.Node):
 
     def stop (self):
         logging.info('Stop udiIRremote')
+        self.persist_state(force=True)
         self.my_setDriver('ST', 0)
         remote = self._get_remote('stop')
         if remote is not None:
@@ -362,6 +369,7 @@ class udiYoInfraredRemoter(udi_interface.Node):
             message_action = message_info[1] if isinstance(message_info, (list, tuple)) and len(message_info) >= 2 else None
             unix_time = remote.get_report_time('reportAt')
             self.my_setDriver('TIME', unix_time, 151)
+            self.refresh_retain_driver(force=False)
 
             if isinstance(message_action, str) and 'Schedules' in message_action:
                 if self.schedule is not None:
@@ -381,7 +389,9 @@ class udiYoInfraredRemoter(udi_interface.Node):
                 self.my_setDriver('GV20', 1)
             else:
                 self.my_setDriver('GV20', 0)
+            self.persist_state()
         else:
+            self._was_offline = True
             self.my_setDriver('ST', 0)
             self.my_setDriver('GV20', 2)
             self.my_setDriver('GV30', 0)
@@ -416,6 +426,7 @@ class udiYoInfraredRemoter(udi_interface.Node):
 
     def update(self, command = None):
         logging.info('Update Status Executed')
+        self.refresh_retain_driver(force=True)
         self.saveCurrentNodeNames()
         remote = self._get_remote('update')
         if remote is None:
@@ -472,6 +483,7 @@ class udiYoInfraredRemoter(udi_interface.Node):
     commands = {
                 'UPDATE': update,
                 'LEARNCODE' : learn_IRcode,
+                'SETRETAIN' : set_retain_mode,
                 #'TXCODE': send_IRcode,                'LEARNCODE' : learn_IRcode,
                 }
 

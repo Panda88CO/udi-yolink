@@ -27,8 +27,70 @@ from yolinkDimmerV3 import YoLinkDim
 from udiYoSchedule import udiYoSchedule
 
 class udiYoDimmer(udi_interface.Node):
-    from udiYolinkLib import my_setDriver, start_done, configDoneHandler,  save_cmd_struct, retrieve_cmd_struct, prep_schedule, activate_schedule, update_schedule_data, node_queue, wait_for_node_done, checkNameSync, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online
+    from udiYolinkLib import (
+        my_setDriver, start_done, configDoneHandler, save_cmd_struct,
+        retrieve_cmd_struct, prep_schedule, activate_schedule,
+        update_schedule_data, node_queue, wait_for_node_done, checkNameSync,
+        apply_profile_driver_names, set_offline_notice, clear_offline_notice,
+        wait_for_device_online, get_node_retain_mode, extract_command_value,
+        init_retain_tracking, has_retained_driver, refresh_retain_driver,
+        load_and_restore_retained_state, persist_state, set_retain_mode,
+        apply_retained_state, handle_retained_recovery,
+    )
     id = 'YODIMMER'
+
+    _RETAIN_DRIVER_MAP = {
+        'ST': {
+            'section': 'state',
+            'key': 'brightness',
+            'uom': 51,
+            'transform': lambda v: max(0, min(100, int(round(float(v))))),
+        },
+        'GV3': {
+            'section': 'state',
+            'key': 'brightness',
+            'uom': 51,
+            'transform': lambda v: max(0, min(100, int(round(float(v))))),
+        },
+        'GV0': {
+            'section': 'state',
+            'key': 'power',
+            'uom': 25,
+            'transform': lambda v: 'on' if int(v) == 1 else ('off' if int(v) == 0 else None),
+        },
+        'GV1': {
+            'section': 'params',
+            'key': 'on_delay',
+            'uom': 57,
+            'transform': lambda v: max(0, int(round(float(v) / 60.0))),
+        },
+        'GV2': {
+            'section': 'params',
+            'key': 'off_delay',
+            'uom': 57,
+            'transform': lambda v: max(0, int(round(float(v) / 60.0))),
+        },
+        'GV4': {
+            'section': 'params',
+            'key': 'dim_down',
+            'uom': 51,
+            'transform': lambda v: max(0, min(100, int(round(float(v))))),
+        },
+        'GV5': {
+            'section': 'params',
+            'key': 'dim_up',
+            'uom': 51,
+            'transform': lambda v: max(0, min(100, int(round(float(v))))),
+        },
+        'GV9': {
+            'section': 'params',
+            'key': 'led_status',
+            'uom': 25,
+            'transform': lambda v: int(v) if int(v) in (0, 1) else None,
+        },
+    }
+    _RETAIN_LEGACY_KEYS = ('dim', 'dim_up', 'dim_down')
+
     drivers = [
             {'driver': 'ST', 'value': 0, 'uom': 51, 'name': 'Dim Setting'},
             {'driver': 'GV0', 'value': 99, 'uom': 25, 'name': 'Switch State'},
@@ -38,6 +100,7 @@ class udiYoDimmer(udi_interface.Node):
             {'driver': 'GV4', 'value': 0, 'uom': 51, 'name': 'Light Down Level'},
             {'driver': 'GV5', 'value': 0, 'uom': 51, 'name': 'Light Up Level'},
             {'driver': 'GV9', 'value': 99, 'uom': 25, 'name': 'LED Status'},
+            {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
             #{'driver': 'GV13', 'value': 0, 'uom': 25}, #Schedule index/no
             #{'driver': 'GV14', 'value': 99, 'uom': 25}, # Active
             #{'driver': 'GV15', 'value': 99, 'uom': 25}, #start Hour
@@ -85,6 +148,10 @@ class udiYoDimmer(udi_interface.Node):
         self.timer_expires = 0
         self.onDelay = 0
         self.offDelay = 0
+        self._led_state = None
+        self._brightness = None
+        self._power_state = None
+        self.init_retain_tracking()
         self.scheduleSupport = True
         self.schedule_selected = 0
         self.dim_setting = self.retrieve_cmd_struct()
@@ -113,6 +180,7 @@ class udiYoDimmer(udi_interface.Node):
         self.poly.addNode(self, conn_status = None, rename = True)
         self.wait_for_node_done()
         self.node = self.poly.getNode(address)
+        self.load_and_restore_retained_state()
         self.adr_list = []
         self.adr_list.append(address)
         self.node_ready = True
@@ -141,17 +209,22 @@ class udiYoDimmer(udi_interface.Node):
         if self.yoDimmer.check_system_online():
             self.clear_offline_notice()
             self.yoDimmer.get_attributes()
-            self.dim_setting['dim'] = self.yoDimmer.get_data('brightness')
-            if self.dim_setting['dim'] is not None:
-                self.yoDimmer.setBrightness(self.dim_setting['dim'])
+            if not self.apply_retained_state(reason='startup'):
+                live_dim = self.yoDimmer.get_data('brightness')
+                if live_dim is not None:
+                    self.dim_setting['dim'] = live_dim
+                    self.yoDimmer.setBrightness(self.dim_setting['dim'])
             self.dim_setting['previous'] = self.yoDimmer.brightness
             self.yoDimmer.delayTimerCallback(self.updateDelayCountdown, self.timer_update)
         else:
             logging.warning(f'Device {self.name} is offline at start')
+            self._was_offline = True
             self.set_offline_notice()
             self.my_setDriver('GV30', 0)
-            self.my_setDriver('ST', 0)
+            if not self.has_retained_driver('ST'):
+                self.my_setDriver('ST', 0)
             self.my_setDriver('GV20', 2)
+        self.refresh_retain_driver(force=True)
         time.sleep(1)
         self.start_done()
 
@@ -181,6 +254,7 @@ class udiYoDimmer(udi_interface.Node):
 
     def stop (self):
         logging.info('Stop udiyoDimmer')
+        self.persist_state(force=True)
         #self.my_setDriver('ST', 0)
         self.my_setDriver('GV30', 0)
         dimmer = self._get_dimmer('stop')
@@ -188,6 +262,139 @@ class udiYoDimmer(udi_interface.Node):
             dimmer.shut_down()
         #if self.node:
         #    self.poly.delNode(self.node.address)
+
+    def _normalize_led_state(self, led_raw):
+        if isinstance(led_raw, str):
+            val_l = led_raw.strip().lower()
+            if val_l == 'on':
+                return 1
+            if val_l == 'off':
+                return 0
+        elif isinstance(led_raw, bool):
+            return 1 if led_raw else 0
+        elif isinstance(led_raw, int) and led_raw in (0, 1):
+            return led_raw
+        return None
+
+    def _restore_retained_attrs(self, state, params):
+        if isinstance(params.get('on_delay'), int) and params['on_delay'] >= 0:
+            self.onDelay = params['on_delay']
+        if isinstance(params.get('off_delay'), int) and params['off_delay'] >= 0:
+            self.offDelay = params['off_delay']
+        if isinstance(params.get('led_status'), int) and params['led_status'] in (0, 1):
+            self._led_state = params['led_status']
+        if isinstance(params.get('dim_down'), (int, float)) and 0 <= params['dim_down'] <= 100:
+            self.dim_setting['dim_down'] = int(round(params['dim_down']))
+        if isinstance(params.get('dim_up'), (int, float)) and 0 <= params['dim_up'] <= 100:
+            self.dim_setting['dim_up'] = int(round(params['dim_up']))
+        if isinstance(params.get('dim'), (int, float)) and 0 <= params['dim'] <= 100:
+            self.dim_setting['dim'] = int(round(params['dim']))
+            self.dim_setting['previous'] = self.dim_setting['dim']
+        if state.get('power') in ('on', 'off'):
+            self._power_state = state['power']
+            self.last_state = state['power']
+        if isinstance(state.get('brightness'), (int, float)) and 0 <= state['brightness'] <= 100:
+            self._brightness = int(round(state['brightness']))
+            self.dim_setting['dim'] = self._brightness
+            self.dim_setting['previous'] = self._brightness
+
+    def _collect_retain_snapshot(self, power=None, brightness=None, on_delay=None, off_delay=None, dim_up=None, dim_down=None, led_status=None):
+        norm_power = self._normalize_binary_state(power) if power is not None else self._normalize_binary_state(self._power_state if self._power_state is not None else self.last_state)
+        b_val = brightness if isinstance(brightness, (int, float)) and 0 <= brightness <= 100 else self._brightness
+        on_d = on_delay if isinstance(on_delay, int) and on_delay >= 0 else self.onDelay
+        off_d = off_delay if isinstance(off_delay, int) and off_delay >= 0 else self.offDelay
+        d_up = dim_up if isinstance(dim_up, (int, float)) and 0 <= dim_up <= 100 else self.dim_setting.get('dim_up')
+        d_down = dim_down if isinstance(dim_down, (int, float)) and 0 <= dim_down <= 100 else self.dim_setting.get('dim_down')
+        led_val = led_status if isinstance(led_status, int) and led_status in (0, 1) else self._led_state
+
+        state_payload = {}
+        params_payload = {}
+        extra_drivers = {}
+
+        if norm_power in ('on', 'off'):
+            state_payload['power'] = norm_power
+            extra_drivers['GV0'] = {'value': 1 if norm_power == 'on' else 0, 'uom': 25}
+        if isinstance(b_val, (int, float)):
+            bi = max(0, min(100, int(round(b_val))))
+            state_payload['brightness'] = bi
+            extra_drivers['ST'] = {'value': bi, 'uom': 51}
+            extra_drivers['GV3'] = {'value': bi, 'uom': 51}
+        if isinstance(on_d, int) and on_d >= 0:
+            params_payload['on_delay'] = on_d
+            extra_drivers['GV1'] = {'value': on_d * 60, 'uom': 57}
+        if isinstance(off_d, int) and off_d >= 0:
+            params_payload['off_delay'] = off_d
+            extra_drivers['GV2'] = {'value': off_d * 60, 'uom': 57}
+        if isinstance(d_down, (int, float)):
+            ddi = max(0, min(100, int(round(d_down))))
+            params_payload['dim_down'] = ddi
+            extra_drivers['GV4'] = {'value': ddi, 'uom': 51}
+        if isinstance(d_up, (int, float)):
+            dui = max(0, min(100, int(round(d_up))))
+            params_payload['dim_up'] = dui
+            extra_drivers['GV5'] = {'value': dui, 'uom': 51}
+        if isinstance(led_val, int) and led_val in (0, 1):
+            params_payload['led_status'] = led_val
+            extra_drivers['GV9'] = {'value': led_val, 'uom': 25}
+        return state_payload, params_payload, extra_drivers
+
+    def _detect_power_blink(self, dimmer, mode, retained):
+        if not isinstance(retained, dict):
+            return False
+        state = retained.get('state', {})
+        params = retained.get('params', {})
+        live_power = self._normalize_binary_state(dimmer.get_data('state'))
+        live_b = dimmer.get_data('brightness')
+        live_led = self._normalize_led_state(dimmer.get_data('status', 'led'))
+        if mode in ('state', 'all'):
+            tp = state.get('power')
+            if tp in ('on', 'off') and live_power in ('on', 'off') and live_power != tp:
+                return True
+            tb = state.get('brightness')
+            if isinstance(tb, (int, float)) and isinstance(live_b, (int, float)) and int(round(live_b)) != int(round(tb)):
+                return True
+        if mode in ('params', 'all'):
+            tl = params.get('led_status')
+            if isinstance(tl, int) and tl in (0, 1) and live_led in (0, 1) and live_led != tl:
+                return True
+        return False
+
+    def _reconcile_retained_state(self, mode, state, params, reason):
+        dimmer = self._get_dimmer('_reconcile_retained_state')
+        if dimmer is None or not dimmer.check_system_online():
+            return []
+        reconciled = []
+        if mode in ('params', 'all'):
+            target_led = params.get('led_status')
+            if isinstance(target_led, int) and target_led in (0, 1):
+                live_led = self._normalize_led_state(dimmer.get_data('status', 'led'))
+                if live_led != target_led:
+                    dimmer.set_attributes({'led': {'status': 'on' if target_led == 1 else 'off'}})
+                    reconciled.append(f'led={target_led}')
+        if mode in ('state', 'all'):
+            target_power = state.get('power')
+            target_b = state.get('brightness')
+            live_power = self._normalize_binary_state(dimmer.get_data('state'))
+            live_b = dimmer.get_data('brightness')
+            if target_power == 'off':
+                if live_power != 'off':
+                    dimmer.setState('OFF')
+                    reconciled.append('power=off')
+            elif target_power == 'on':
+                if isinstance(target_b, (int, float)) and target_b > 0:
+                    ti = max(1, min(100, int(round(target_b))))
+                    if live_power != 'on' or (isinstance(live_b, (int, float)) and int(round(live_b)) != ti):
+                        dimmer.setBrightness(ti)
+                        reconciled.append(f'brightness={ti}')
+                elif live_power != 'on':
+                    dimmer.setState('ON')
+                    reconciled.append('power=on')
+            elif isinstance(target_b, (int, float)) and target_b >= 0:
+                ti = max(0, min(100, int(round(target_b))))
+                if isinstance(live_b, (int, float)) and int(round(live_b)) != ti:
+                    dimmer.setBrightness(ti)
+                    reconciled.append(f'brightness={ti}')
+        return reconciled
 
     def _get_dimmer(self, caller):
         dimmer = getattr(self, 'yoDimmer', None)
@@ -253,7 +460,9 @@ class udiYoDimmer(udi_interface.Node):
                 time.sleep(0.5)
             message_info = dimmer.get_message_type()
             message_type = message_info[0] if isinstance(message_info, (list, tuple)) and len(message_info) >= 1 else None
+            message_action = message_info[1] if isinstance(message_info, (list, tuple)) and len(message_info) >= 2 else None
             self.my_setDriver('TIME', dimmer.getLastUpdateTime(), 151)
+            self.refresh_retain_driver(force=False)
             state = dimmer.get_data('state')
             if message_type in ['setAttributes', 'setDeviceAttributes']:
                 logging.debug('Attributes updated')
@@ -263,8 +472,13 @@ class udiYoDimmer(udi_interface.Node):
                 dimmer.max_level = dimmer.get_data('calibrationHigh', 'deviceAttributes')
 
             #self.dim_setting['dim'] = self.yoDimmer.brightness
-            self.dim_setting['dim'] = dimmer.get_data('brightness')
+            live_dim = dimmer.get_data('brightness')
+            if live_dim is not None:
+                self.dim_setting['dim'] = live_dim
             if dimmer.check_system_online():
+                skip_persist = self.handle_retained_recovery(
+                    dimmer, message_type, message_action, check_blink=True
+                )
                 #self.my_setDriver('ST', 1)
                 self.my_setDriver('GV30', 1)               
                 if state in[ 'ON', 'open', 'on', 'OPEN']:
@@ -275,6 +489,9 @@ class udiYoDimmer(udi_interface.Node):
                     self.my_setDriver('GV0', 99)
                 self._report_binary_state_change(state)
                 self.last_state = state
+                norm_power = self._normalize_binary_state(state)
+                if norm_power in ('on', 'off') and not skip_persist:
+                    self._power_state = norm_power
                 if self.dim_setting['previous'] is None:
                     self.dim_setting['previous'] = dimmer.brightness
                 tmp = self.dim_setting['previous']
@@ -297,6 +514,7 @@ class udiYoDimmer(udi_interface.Node):
                     self.dim_setting['previous'] = self.dim_setting['dim']
                     self.save_cmd_struct(self.dim_setting)
                 led_state = dimmer.get_data('status', 'led')
+                led_val = self._normalize_led_state(led_state)
                 if isinstance(led_state, str):
                     if led_state.lower() == 'on':
                         self.my_setDriver('GV9', 1)
@@ -304,6 +522,10 @@ class udiYoDimmer(udi_interface.Node):
                         self.my_setDriver('GV9', 0)
                 else:
                     self.my_setDriver('GV9', None)
+                if led_val in (0, 1) and not skip_persist:
+                    self._led_state = led_val
+                if isinstance(self.dim_setting['dim'], (int, float)) and not skip_persist:
+                    self._brightness = max(0, min(100, int(round(self.dim_setting['dim']))))
                 self.my_setDriver('GV3', self.dim_setting['dim'], 51)
                 self.my_setDriver('ST', self.dim_setting['dim'], 51)
                 self.my_setDriver('GV4', self.dim_setting['dim_down'], 51)
@@ -316,7 +538,10 @@ class udiYoDimmer(udi_interface.Node):
                     self.my_setDriver('GV20', 1)
                 else:
                     self.my_setDriver('GV20', 0)
+                if not skip_persist:
+                    self.persist_state(power=norm_power, brightness=self._brightness, led_status=led_val)
             else:
+                self._was_offline = True
                 #self.my_setDriver('ST', 0)
                 self.my_setDriver('GV30', 0)    
                 self.my_setDriver('GV20', 2)
@@ -337,6 +562,9 @@ class udiYoDimmer(udi_interface.Node):
         if dimmer is None:
             return
         dimmer.setState('ON')
+        self._power_state = 'on'
+        self.last_state = 'on'
+        self.persist_state(power='on')
 
     def set_switch_off(self, command = None):
         logging.info('udiYoDimmer set_switch_off')  
@@ -344,6 +572,9 @@ class udiYoDimmer(udi_interface.Node):
         if dimmer is None:
             return
         dimmer.setState('OFF')
+        self._power_state = 'off'
+        self.last_state = 'off'
+        self.persist_state(power='off')
 
     def set_switch_fon(self, command = None):
         logging.info('udiyoDimmer set_switch_on')  
@@ -351,6 +582,9 @@ class udiYoDimmer(udi_interface.Node):
         if dimmer is None:
             return
         dimmer.setState('ON')
+        self._power_state = 'on'
+        self.last_state = 'on'
+        self.persist_state(power='on')
 
     def set_switch_foff(self, command = None):
         logging.info('udiYoDimmer set_switch_off')  
@@ -358,6 +592,9 @@ class udiYoDimmer(udi_interface.Node):
         if dimmer is None:
             return
         dimmer.setState('OFF')
+        self._power_state = 'off'
+        self.last_state = 'off'
+        self.persist_state(power='off')
 
 
     def increase_level(self, command = None):
@@ -416,7 +653,9 @@ class udiYoDimmer(udi_interface.Node):
             return
         dimmer.setBrightness(brightness) #????
         self.dim_setting['dim'] = brightness
+        self._brightness = brightness
         self.save_cmd_struct(self.dim_setting)
+        self.persist_state(brightness=brightness, power='on' if brightness > 0 else 'off')
 
     def setDimUp(self, command = None):
         logging.debug(f'setDimUp {command}')
@@ -426,6 +665,7 @@ class udiYoDimmer(udi_interface.Node):
         self.dim_setting['dim_up'] = dimlvl
         self.my_setDriver('GV5', self.dim_setting['dim_up'])
         self.save_cmd_struct(self.dim_setting)
+        self.persist_state(dim_up=dimlvl)
 
     def setDimDown(self, command = None):
         logging.debug(f'setDimDown {command}')
@@ -435,6 +675,7 @@ class udiYoDimmer(udi_interface.Node):
         self.dim_setting['dim_down'] = dimlvl
         self.my_setDriver('GV4', self.dim_setting['dim_down'])
         self.save_cmd_struct(self.dim_setting)
+        self.persist_state(dim_down=dimlvl)
 
     def switchControl(self, command):
         logging.info('udiYoDimmer switchControl')
@@ -445,20 +686,33 @@ class udiYoDimmer(udi_interface.Node):
         logging.debug('switchControl : {}'.format(ctrl))
         if ctrl == 1:
             dimmer.setState('ON')
+            self._power_state = 'on'
+            self.last_state = 'on'
+            self.persist_state(power='on')
         elif ctrl == 0:
             dimmer.setState('OFF')
+            self._power_state = 'off'
+            self.last_state = 'off'
+            self.persist_state(power='off')
         elif ctrl == 2: #toggle
             state = str(dimmer.get_data('State'))
             logging.debug('switchControl : {}, {}'.format(ctrl, state))
             if state == 'on' or state == 'open' or state == 'ON' or state == 'OPEN':
                 dimmer.setState('OFF')
+                self._power_state = 'off'
+                self.last_state = 'off'
+                self.persist_state(power='off')
             elif state == 'off' or state == 'closed' or state == 'OFF' or state == 'CLOSED' :
                 dimmer.setState('ON')
+                self._power_state = 'on'
+                self.last_state = 'on'
+                self.persist_state(power='on')
             #Unknown remains unknown
         elif ctrl == 5:
             logging.info('switchControl set Delays Executed: {} {}'.format(self.onDelay, self.offDelay))
             #self.yolink.setMultiOutDelay(self.port, self.onDelay, self.offDelay)
             dimmer.setDelayList([{'on':self.onDelay, 'off':self.offDelay}]) 
+            self.persist_state(on_delay=self.onDelay, off_delay=self.offDelay)
 
     def setOnDelay(self, command ):
         logging.info('udiYoDimmer setOnDelay')
@@ -489,6 +743,7 @@ class udiYoDimmer(udi_interface.Node):
         if dimmer is None:
             return
         dimmer.setDelayList([{'on':self.onDelay, 'off':self.offDelay}]) 
+        self.persist_state(on_delay=self.onDelay, off_delay=self.offDelay)
 
     def set_attributes(self, command):
         logging.debug(f'set_attributes {command}')
@@ -497,18 +752,7 @@ class udiYoDimmer(udi_interface.Node):
         dimmer = self._get_dimmer('set_attributes')
         if dimmer is None:
             return
-        raw_val = command.get('value')
-        if raw_val is None:
-            query = command.get('query')
-            if isinstance(query, dict):
-                raw_val = query.get('LEDCTRL.uom25')
-                if raw_val is None:
-                    for k, v in query.items():
-                        if isinstance(k, str) and k.upper().startswith('LEDCTRL'):
-                            raw_val = v
-                            break
-                if raw_val is None and query:
-                    raw_val = next(iter(query.values()), None)
+        raw_val = self.extract_command_value(command, 'LEDCTRL')
         try:
             led_state = int(raw_val)
         except (TypeError, ValueError):
@@ -523,6 +767,9 @@ class udiYoDimmer(udi_interface.Node):
             else:
                 params['led']['status'] = 'off'
             dimmer.set_attributes(params)
+            self._led_state = led_state
+            self.my_setDriver('GV9', led_state)
+            self.persist_state(led_status=led_state)
 
 
     def lookup_schedule(self, command):
@@ -554,6 +801,7 @@ class udiYoDimmer(udi_interface.Node):
 
     def update(self, command = None):
         logging.info('udiYoDimmer Update Status')
+        self.refresh_retain_driver(force=True)
         dimmer = self._get_dimmer('update')
         if dimmer is None:
             return
@@ -574,6 +822,7 @@ class udiYoDimmer(udi_interface.Node):
                 'DIMDOWN' : setDimDown,
                 'DELAYCTRL'    : program_delays, 
                 'SETATTRIB'    : set_attributes,
+                'SETRETAIN'    : set_retain_mode,
                 #'LOOKUPSCH'    : lookup_schedule,
                 #'DEFINESCH'    : define_schedule,
                 #'CTRLSCH'      : control_schedule,

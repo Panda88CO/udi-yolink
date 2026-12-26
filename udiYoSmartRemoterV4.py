@@ -29,18 +29,27 @@ REMOTE_TYPE_SINGLE_PRESS = 0
 REMOTE_TYPE_DUAL_PRESS = 1
 
 class udiRemoteKey(udi_interface.Node):
-    from udiYolinkLib import my_setDriver, save_cmd_struct, retrieve_cmd_struct, node_queue, wait_for_node_done, mask2key, set_node_custom, get_node_custom, checkNameSync, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online, runCmd
+    from udiYolinkLib import (
+        my_setDriver, save_cmd_struct, retrieve_cmd_struct, node_queue,
+        wait_for_node_done, mask2key, set_node_custom, get_node_custom,
+        checkNameSync, apply_profile_driver_names, set_offline_notice,
+        clear_offline_notice, wait_for_device_online, runCmd,
+        init_retain_tracking, has_retained_driver, refresh_retain_driver,
+        load_and_restore_retained_state, persist_state, set_retain_mode,
+    )
 
     id = 'SMREMOTEKEY'
     drivers = [
             {'driver': 'ST', 'value': 99, 'uom': 25, 'name': 'Last Command'}, # Command
             {'driver': 'GV1', 'value': 0, 'uom': 25, 'name': 'Short Press Command Type'}, # Short Keypress setting
             {'driver': 'GV2', 'value': 1, 'uom': 25, 'name': 'Long Press Type'}, # Long Keypress setting
+            {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
             {'driver': 'TIME', 'value': 0, 'uom': 151, 'name': 'Last key press'}, # Last successful key press (unix time)
             ]
     single_press_drivers = [
             {'driver': 'ST', 'value': 99, 'uom': 25, 'name': 'Last Command'}, # Command
             {'driver': 'GV1', 'value': 0, 'uom': 25, 'name': 'Press Command'}, # Press setting
+            {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
             {'driver': 'TIME', 'value': 0, 'uom': 151, 'name': 'Last key press'}, # Last successful key press (unix time)
             ]
 
@@ -83,6 +92,7 @@ class udiRemoteKey(udi_interface.Node):
             self.save_cmd_struct(self.cmd_struct)
         self.configDone = False
         self.n_queue = []
+        self.init_retain_tracking()
 
         #self.Parameters = Custom(polyglot, 'customparams')
         # subscribe to the events we want
@@ -100,6 +110,7 @@ class udiRemoteKey(udi_interface.Node):
         self.poly.addNode(self, conn_status = None, rename = True)
         self.wait_for_node_done()
         self.node = self.poly.getNode(address)
+        self.load_and_restore_retained_state()
         # persist or restore saved name for key node
         try:
             saved = self.get_node_custom('saved_name')
@@ -145,10 +156,24 @@ class udiRemoteKey(udi_interface.Node):
             self.my_setDriver('GV1', self.cmd_struct['short_press'], 25)
             self.my_setDriver('GV2', self.cmd_struct['long_press'], 25)
         self.my_setDriver('TIME', self.cmd_struct.get('last_press_time', 0), 151)
+        self.refresh_retain_driver(force=True)
         self.system_ready=True
 
     def stop(self):
         logging.debug('stop smremotekey : {}'.format(self.key))
+        self.persist_state(force=True)
+
+    def _restore_retained_attrs(self, state, params):
+        for k in ('short_press', 'long_press', 'press_command', 'last_press_time'):
+            if k in params and isinstance(params[k], int):
+                self.cmd_struct[k] = params[k]
+
+    def _collect_retain_snapshot(self):
+        params_payload = {}
+        for k in ('short_press', 'long_press', 'press_command', 'last_press_time'):
+            if k in self.cmd_struct and isinstance(self.cmd_struct[k], int):
+                params_payload[k] = self.cmd_struct[k]
+        return {}, params_payload, None
        
     def checkOnline(self):
         pass #this is a sub node - main node reflects on line
@@ -161,6 +186,7 @@ class udiRemoteKey(udi_interface.Node):
         self.cmd_struct['last_press_time'] = unix_time
         self.my_setDriver('TIME', unix_time, 151)
         self.save_cmd_struct(self.cmd_struct)
+        self.persist_state()
 
     '''
     def handleData(self, data):
@@ -294,6 +320,7 @@ class udiRemoteKey(udi_interface.Node):
         #self.KeyOperations[self.SHORT_CMD] = val  
         self.my_setDriver('GV1', val, UOM=25, force=True)
         self.save_cmd_struct(self.cmd_struct)
+        self.persist_state()
 
     def press_cmdtype(self, command):
         val = int(command.get('value'))
@@ -301,6 +328,7 @@ class udiRemoteKey(udi_interface.Node):
         self.cmd_struct['press_command'] = val
         self.my_setDriver('GV1', val, UOM=25, force=True)
         self.save_cmd_struct(self.cmd_struct)
+        self.persist_state()
 
     def long_cmdtype(self, command):
         val = int(command.get('value'))   
@@ -309,17 +337,27 @@ class udiRemoteKey(udi_interface.Node):
         #self.KeyOperations[self.LONG_CMD] = val
         self.my_setDriver('GV2', val, UOM=25, force=True)
         self.save_cmd_struct(self.cmd_struct)
+        self.persist_state()
 
         
     commands = {
                 'PRESSCMD'  : press_cmdtype,
                 'KEYPRESS'  : short_cmdtype, 
                 'KEYLPRESS' : long_cmdtype,
+                'SETRETAIN' : set_retain_mode,
     }
 
 
 class udiYoSmartRemoter(udi_interface.Node):
-    from udiYolinkLib import my_setDriver, start_done, configDoneHandler,  node_queue, wait_for_node_done, set_node_custom, get_node_custom, checkNameSync as sharedCheckNameSync, saveCurrentNodeNames, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online, runCmd
+    from udiYolinkLib import (
+        my_setDriver, start_done, configDoneHandler, node_queue,
+        wait_for_node_done, set_node_custom, get_node_custom,
+        checkNameSync as sharedCheckNameSync, saveCurrentNodeNames,
+        apply_profile_driver_names, set_offline_notice, clear_offline_notice,
+        wait_for_device_online, runCmd, init_retain_tracking,
+        has_retained_driver, refresh_retain_driver,
+        load_and_restore_retained_state, persist_state, set_retain_mode,
+    )
 
     id = 'YOSMREMOTE'
 
@@ -329,6 +367,7 @@ class udiYoSmartRemoter(udi_interface.Node):
             {'driver': 'ST', 'value': 99, 'uom': 25, 'name': 'Remote Type'},
             {'driver': 'GV3', 'value': 99, 'uom': 25, 'name': 'Battery Level'},
             {'driver': 'CLITEMP', 'value': 99, 'uom': 4, 'name': 'Sensor Temperature'},
+            {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
             {'driver': 'GV20', 'value': 99, 'uom': 25, 'name': 'Connection State'},
             {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},
             ]
@@ -359,6 +398,7 @@ class udiYoSmartRemoter(udi_interface.Node):
         self._update_lock = threading.Lock()
         self.last_state = 99
         self.n_queue = []
+        self.init_retain_tracking()
         self._last_processed_press_signature = None
         self._last_status_packet = None
         self.max_remote_keys = 8
@@ -386,6 +426,7 @@ class udiYoSmartRemoter(udi_interface.Node):
         self.poly.addNode(self, conn_status = None, rename = True)
         self.wait_for_node_done()
         self.node = self.poly.getNode(address)
+        self.load_and_restore_retained_state()
         self.adr_list = []
         self.adr_list.append(address)
 
@@ -448,10 +489,13 @@ class udiYoSmartRemoter(udi_interface.Node):
             self.clear_offline_notice()
         else:
             logging.warning(f'Device {self.name} is offline at start')
+            self._was_offline = True
             self.set_offline_notice()
             self.my_setDriver('GV30', 0)
-            self.my_setDriver('ST', 0)
+            if not self.has_retained_driver('ST'):
+                self.my_setDriver('ST', 0)
             self.my_setDriver('GV20', 2)
+        self.refresh_retain_driver(force=True)
         self._capture_press_baseline(self.yoSmartRemote)
         self.sub_nodes_ready = True
         self.start_done()
@@ -479,6 +523,10 @@ class udiYoSmartRemoter(udi_interface.Node):
 
     def stop (self):
         logging.info('Stop udiYoSmartRemoter')
+        self.persist_state(force=True)
+        for key_node in self.keys.values():
+            if hasattr(key_node, 'persist_state'):
+                key_node.persist_state(force=True)
         self.my_setDriver('GV30', 0, UOM=25, force=True)
         remote = self._get_remote('stop')
         if remote is not None:
@@ -632,7 +680,10 @@ class udiYoSmartRemoter(udi_interface.Node):
                         self.my_setDriver('GV20', 1, UOM=25)
                     else:
                         self.my_setDriver('GV20', 0, UOM=25)
+                    self.refresh_retain_driver(force=False)
+                    self.persist_state()
                 else:
+                    self._was_offline = True
                     self.my_setDriver('GV30', 0, UOM=25)
                     self.my_setDriver('GV20', 2, UOM=25)
         except Exception as e:
@@ -652,6 +703,7 @@ class udiYoSmartRemoter(udi_interface.Node):
 
     def update(self, command = None):
         logging.info('udiYoSmartRemoter Update  Executed')
+        self.refresh_retain_driver(force=True)
         self.saveCurrentNodeNames()
         remote = self._get_remote('update')
         if remote is None:
@@ -661,6 +713,7 @@ class udiYoSmartRemoter(udi_interface.Node):
 
     commands = {
                 'UPDATE'    : update,
+                'SETRETAIN' : set_retain_mode,
                 }
 
 

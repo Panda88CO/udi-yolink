@@ -25,21 +25,29 @@ from udiYoSchedule import udiYoSchedule
 
 
 class udiYoWaterMeterController(udi_interface.Node):
-    from udiYolinkLib import my_setDriver, start_done, configDoneHandler, w_unit2ISY, water_meter_unit2uom, calculate_water_volume, get_meter_correction_factor, apply_meter_correction, state2ISY, bool2ISY, update_schedule_data, node_queue, wait_for_node_done, checkNameSync, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online, runCmd
+    from udiYolinkLib import (
+        my_setDriver, start_done, configDoneHandler, w_unit2ISY,
+        water_meter_unit2uom, calculate_water_volume,
+        get_meter_correction_factor, apply_meter_correction, state2ISY,
+        bool2ISY, update_schedule_data, node_queue, wait_for_node_done,
+        checkNameSync, apply_profile_driver_names, set_offline_notice,
+        clear_offline_notice, wait_for_device_online, runCmd,
+        init_retain_tracking, has_retained_driver, refresh_retain_driver,
+        load_and_restore_retained_state, persist_state, set_retain_mode,
+        apply_retained_state, handle_retained_recovery,
+    )
 
     id = 'YOWATERMETERCTRL'
-    '''
-       drivers = [
-            'GV0' = Manipulator State
-            'GV1' = Meter count
-            'GV2' = OnDelay
-            'GV3' = OffDelay
-            'BATLVL' = BatteryLevel
-            'GV4-9' = alarms
-            'GV10' = Supply type
-            'ST' = GV0 
-            ]
-    ''' 
+
+    _RETAIN_DRIVER_MAP = {
+        'GV0': {
+            'section': 'state',
+            'key': 'valve',
+            'uom': 25,
+            'transform': lambda v: 'open' if int(v) == 1 else ('closed' if int(v) == 0 else None),
+        },
+    }
+
     drivers = [
             {'driver': 'ST', 'value': 0, 'uom': 25, 'name': 'Water Running'}, # Water flowing
             {'driver': 'GV0', 'value': 99, 'uom': 25, 'name': 'Valve State'},
@@ -71,6 +79,7 @@ class udiYoWaterMeterController(udi_interface.Node):
             {'driver': 'GV26', 'value': 99, 'uom': 25, 'name': 'Overrun Amount Auto Close'}, #LEakAC
             {'driver': 'GV27', 'value': 99, 'uom': 25, 'name': 'Overrun Duration Auto Close'}, #Overrun AC
             {'driver': 'GV28', 'value': 99, 'uom': 25, 'name': 'Overrun Times Auto Close'}, #OverrunTIme AC        
+            {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
             {'driver': 'GV20', 'value': 99, 'uom': 25, 'name': 'Connection State'},
             {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},
             {'driver': 'TIME', 'value' :0, 'uom': 151, 'name': 'Last device update'},                
@@ -127,6 +136,7 @@ class udiYoWaterMeterController(udi_interface.Node):
         self.ISYmeter_uom = None
         self.ISYwater_unit = None
         self.meter_correction_factor = 1.0
+        self.init_retain_tracking()
         #polyglot.subscribe(polyglot.POLL, self.poll)
         self.poly.subscribe(self.poly.START, self.start, self.address)
         self.poly.subscribe(self.poly.STOP, self.stop)
@@ -151,6 +161,7 @@ class udiYoWaterMeterController(udi_interface.Node):
         
         logging.debug('udiYoWaterMeterController INIT done- {}'.format(self.commands))
         self.node = self.poly.getNode(address)
+        self.load_and_restore_retained_state()
         self.node_ready = True
 
 
@@ -178,12 +189,16 @@ class udiYoWaterMeterController(udi_interface.Node):
             self.ISYmeter_uom = self.water_meter_unit2uom(self.ISYwater_unit)
             self.meter_correction_factor = self.get_meter_correction_factor(self.yoWaterCtrl)
             logging.debug(f'meter unit : {self.meter_unit} ISY unit: {self.ISYwater_unit} uom: {self.ISYmeter_uom}')
+            self.apply_retained_state(reason='startup')
         else:
             logging.warning(f'Device {self.name} is offline at start')
+            self._was_offline = True
             self.set_offline_notice()
             self.my_setDriver('GV30', 0)
-            self.my_setDriver('ST', 0)
+            if not self.has_retained_driver('ST'):
+                self.my_setDriver('ST', 0)
             self.my_setDriver('GV20', 2)
+        self.refresh_retain_driver(force=True)
         self.start_done()
 
     def create_schedule_nodes(self):
@@ -203,12 +218,54 @@ class udiYoWaterMeterController(udi_interface.Node):
 
     def stop (self):
         logging.info('Stop udiYoWaterMeterController')
+        self.persist_state(force=True)
         self.my_setDriver('GV30', 0)
         water_ctrl = self.yoWaterCtrl
         if water_ctrl is not None:
             water_ctrl.shut_down()
         #if self.node:
         #    self.poly.delNode(self.node.address)
+
+    def _normalize_valve_state(self, state):
+        if not isinstance(state, str):
+            return None
+        s = state.strip().lower()
+        if s in ('open', 'on'):
+            return 'open'
+        if s in ('closed', 'close', 'off'):
+            return 'closed'
+        return None
+
+    def _restore_retained_attrs(self, state, params):
+        if self.ValveSupported:
+            valve = self._normalize_valve_state(state.get('valve'))
+            if valve in ('open', 'closed'):
+                self.last_state = valve
+                self.valveState = 1 if valve == 'open' else 0
+
+    def _collect_retain_snapshot(self, valve=None):
+        state_payload = {}
+        extra_drivers = {}
+        if self.ValveSupported:
+            norm_valve = self._normalize_valve_state(valve) if valve is not None else self._normalize_valve_state(self.last_state)
+            if norm_valve in ('open', 'closed'):
+                state_payload['valve'] = norm_valve
+                extra_drivers['GV0'] = {'value': 1 if norm_valve == 'open' else 0, 'uom': 25}
+        return state_payload, {}, extra_drivers
+
+    def _reconcile_retained_state(self, mode, state, params, reason):
+        if not self.ValveSupported or mode not in ('state', 'all'):
+            return []
+        water_ctrl = self._get_water_ctrl('_reconcile_retained_state')
+        if water_ctrl is None or not water_ctrl.check_system_online():
+            return []
+        target = self._normalize_valve_state(state.get('valve'))
+        if target in ('open', 'closed'):
+            live = self._normalize_valve_state(water_ctrl.get_data('valve', 'state'))
+            if live != target:
+                water_ctrl.setValveState(target)
+                return [f'valve={target}']
+        return []
 
     def _get_water_ctrl(self, caller):
         if self.yoWaterCtrl is None:
@@ -286,6 +343,7 @@ class udiYoWaterMeterController(udi_interface.Node):
                 message_action = message_info[1]
                 unix_time = water_ctrl.get_report_time('time')
                 self.my_setDriver('TIME', unix_time, 151)
+                self.refresh_retain_driver(force=False)
                 if self.meter_unit is None:
                     self.meter_unit = water_ctrl.getMeterUnit()
                     self.ISYwater_unit = self.yoAccess.get_water_unit()
@@ -302,6 +360,7 @@ class udiYoWaterMeterController(udi_interface.Node):
                     return
 
                 if water_ctrl.check_system_online():
+                    skip_persist = self.handle_retained_recovery(water_ctrl, message_type, message_action)
                     self.my_setDriver('GV30', 1)
                     if water_ctrl.emptyData():
                         logging.debug('Empty data received - skip updateData')
@@ -459,7 +518,10 @@ class udiYoWaterMeterController(udi_interface.Node):
                         self.my_setDriver('GV20', 1)
                     else:
                         self.my_setDriver('GV20', 0)
+                    if not skip_persist:
+                        self.persist_state(valve=self._normalize_valve_state(self.last_state) if self.ValveSupported else None)
                 else:
+                    self._was_offline = True
                     self.my_setDriver('GV30', 0)
                     self.my_setDriver('GV20', 2)
                 
@@ -480,6 +542,9 @@ class udiYoWaterMeterController(udi_interface.Node):
         if water_ctrl is None:
             return
         water_ctrl.setValveState('open')
+        self.last_state = 'open'
+        self.valveState = 1
+        self.persist_state(valve='open')
 
     def set_close(self, command = None):
         logging.info('udiYoWaterMeterController - set_close')
@@ -487,6 +552,9 @@ class udiYoWaterMeterController(udi_interface.Node):
         if water_ctrl is None:
             return
         water_ctrl.setValveState('closed')
+        self.last_state = 'closed'
+        self.valveState = 0
+        self.persist_state(valve='closed')
 
 
     def prepOnDelay(self, command ):
@@ -556,10 +624,12 @@ class udiYoWaterMeterController(udi_interface.Node):
                 data['attributes'] ['overrunDurationACV']  = bool(query.get('ORTOFF.uom25'))
 
         water_ctrl.setAttributes(data)
+        self.persist_state()
 
 
     def update(self, command = None):
         logging.info('Update Status Executed')
+        self.refresh_retain_driver(force=True)
         water_ctrl = self._get_water_ctrl('update')
         if water_ctrl is None:
             return
@@ -586,6 +656,7 @@ class udiYoWaterMeterController(udi_interface.Node):
                 'VOPEN'   : set_open,
                 'VCLOSE'   : set_close,
                 'SETATTRIB' : set_attributes,
+                'SETRETAIN' : set_retain_mode,
                 #'VALVECTRL': waterCtrlControl, 
                 #'DELAYCTRL' : program_delays,
                 #'OFFDELAY' : prepOffDelay 

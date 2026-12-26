@@ -22,25 +22,23 @@ from yolinkWaterDeptV3 import YoLinkWaterDeptSensor
 
 
 class udiYoWaterDept(udi_interface.Node):
-    from udiYolinkLib import my_setDriver, start_done, configDoneHandler,  retrieve_cmd_state, bool2ISY, node_queue, wait_for_node_done, checkNameSync, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online, runCmd
+    from udiYolinkLib import (
+        my_setDriver, start_done, configDoneHandler, retrieve_cmd_state,
+        bool2ISY, node_queue, wait_for_node_done, checkNameSync,
+        apply_profile_driver_names, set_offline_notice, clear_offline_notice,
+        wait_for_device_online, runCmd, init_retain_tracking,
+        has_retained_driver, refresh_retain_driver,
+        load_and_restore_retained_state, persist_state, set_retain_mode,
+        apply_retained_state, handle_retained_recovery,
+    )
 
     id = 'YOWATERDEPT'
-    
-    '''
-       drivers = [
-            'GV0' = Level ?
-            'GV1' = Low Level 
-            'GV2' = High Level 
-            'GV3' = Low Water Alarm 25
-            'GV4' = High Water Alarm  25
-            'GV5' = Detect Error Alarm 25            
-            'BATLVL' = BatteryLevel 25
-            'TIME' = Epoc time of data
-            'ST' = Online
-            ]
 
-    ''' 
-        
+    _RETAIN_DRIVER_MAP = {
+        'GV1': {'section': 'params', 'key': 'low_alarm', 'uom': 56, 'transform': lambda v: int(v)},
+        'GV2': {'section': 'params', 'key': 'high_alarm', 'uom': 56, 'transform': lambda v: int(v)},
+    }
+
     drivers = [
 
             {'driver': 'GV0', 'value': 0, 'uom': 56, 'name': 'Water Level (Legacy)'},
@@ -51,6 +49,7 @@ class udiYoWaterDept(udi_interface.Node):
             {'driver': 'GV5', 'value': 0, 'uom': 25, 'name': 'Sensor Error'},
             {'driver': 'BATLVL', 'value': 99, 'uom': 25, 'name': 'Battery Level'},
             {'driver': 'ST', 'value': 0, 'uom': 56, 'name': 'Water Level (0-1000)'},
+            {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
             {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},            
             {'driver': 'GV20', 'value': 0, 'uom': 25, 'name': 'Connection State'},            
             {'driver': 'TIME', 'value': 0, 'uom': 151, 'name': 'Last Data Update'},
@@ -74,6 +73,9 @@ class udiYoWaterDept(udi_interface.Node):
         self.node_ready = False
         self.configDone = False
         self.system_ready=False
+        self._retained_low_alarm = None
+        self._retained_high_alarm = None
+        self.init_retain_tracking()
         #self.temp_unit = self.yoAccess.get_temp_unit()
         #self.cmd_state = self.retrieve_cmd_state()
         #self.address = address
@@ -95,6 +97,7 @@ class udiYoWaterDept(udi_interface.Node):
         self.wait_for_node_done()
 
         self.node = self.poly.getNode(address)
+        self.load_and_restore_retained_state()
         self.adr_list = []
         self.adr_list.append(address)
         self.node_ready = True
@@ -120,12 +123,16 @@ class udiYoWaterDept(udi_interface.Node):
         if self.yoWaterDept.check_system_online():
             self.clear_offline_notice()
             self.temp_unit = self.yoAccess.get_temp_unit()
+            self.apply_retained_state(reason='startup')
         else:
             logging.warning(f'Device {self.name} is offline at start')
+            self._was_offline = True
             self.set_offline_notice()
             self.my_setDriver('GV30', 0)
-            self.my_setDriver('ST', 0)
+            if not self.has_retained_driver('ST'):
+                self.my_setDriver('ST', 0)
             self.my_setDriver('GV20', 2)
+        self.refresh_retain_driver(force=True)
         self.start_done()
       
 
@@ -139,12 +146,46 @@ class udiYoWaterDept(udi_interface.Node):
     
     def stop (self):
         logging.info('Stop udiYoWaterDept')
+        self.persist_state(force=True)
         self.my_setDriver('GV30', 0, True, True)
         sensor = self._get_sensor('stop')
         if sensor is not None:
             sensor.shut_down()
         #if self.node:
         #    self.poly.delNode(self.node.address)
+
+    def _restore_retained_attrs(self, state, params):
+        if isinstance(params.get('low_alarm'), int):
+            self._retained_low_alarm = params['low_alarm']
+        if isinstance(params.get('high_alarm'), int):
+            self._retained_high_alarm = params['high_alarm']
+
+    def _collect_retain_snapshot(self, low_alarm=None, high_alarm=None):
+        params_payload = {}
+        low = low_alarm if isinstance(low_alarm, int) else self._retained_low_alarm
+        high = high_alarm if isinstance(high_alarm, int) else self._retained_high_alarm
+        if isinstance(low, int):
+            params_payload['low_alarm'] = low
+        if isinstance(high, int):
+            params_payload['high_alarm'] = high
+        return {}, params_payload, None
+
+    def _reconcile_retained_state(self, mode, state, params, reason):
+        if mode not in ('params', 'all'):
+            return []
+        sensor = self._get_sensor('_reconcile_retained_state')
+        if sensor is None or not sensor.check_system_online():
+            return []
+        t_low = params.get('low_alarm')
+        t_high = params.get('high_alarm')
+        if not (isinstance(t_low, int) and isinstance(t_high, int)):
+            return []
+        live_low = sensor.get_data('low', 'alarmSettings')
+        live_high = sensor.get_data('high', 'alarmSettings')
+        if live_low != t_low or live_high != t_high:
+            sensor.setAttributes({'low': t_low, 'high': t_high})
+            return [f'low={t_low}', f'high={t_high}']
+        return []
 
     def _get_sensor(self, caller):
         sensor = getattr(self, 'yoWaterDept', None)
@@ -178,11 +219,14 @@ class udiYoWaterDept(udi_interface.Node):
                     time.sleep(0.5)
             message_info = sensor.get_message_type()
             message_type = message_info[0] if isinstance(message_info, (list, tuple)) and len(message_info) >= 1 else None
+            message_action = message_info[1] if isinstance(message_info, (list, tuple)) and len(message_info) >= 2 else None
             unix_time = sensor.get_report_time('reportAt')
             self.my_setDriver('TIME', unix_time, 151)
+            self.refresh_retain_driver(force=False)
 
 
             if sensor.check_system_online():
+                skip_persist = self.handle_retained_recovery(sensor, message_type, message_action)
                 water_dept = sensor.get_data('waterDepth', 'state')
                 logging.debug(f"yoWaterDept : {water_dept}")
             
@@ -190,6 +234,10 @@ class udiYoWaterDept(udi_interface.Node):
                 self.my_setDriver('ST', water_dept, type=message_type)
                 settings_low  = sensor.get_data('low', 'alarmSettings')
                 settings_high  = sensor.get_data('high', 'alarmSettings')
+                if isinstance(settings_low, (int, float)) and not skip_persist:
+                    self._retained_low_alarm = int(settings_low)
+                if isinstance(settings_high, (int, float)) and not skip_persist:
+                    self._retained_high_alarm = int(settings_high)
                 self.my_setDriver('GV1', settings_low, 56)
                 self.my_setDriver('GV2', settings_high, 56)
                 alarms =  sensor.getAlarms()
@@ -209,7 +257,10 @@ class udiYoWaterDept(udi_interface.Node):
                     self.my_setDriver('GV20', 1)
                 else:
                     self.my_setDriver('GV20', 0)                    
+                if not skip_persist:
+                    self.persist_state()
             else:
+                self._was_offline = True
                 self.my_setDriver('GV30', 0)
                 self.my_setDriver('GV20', 0)  
         except Exception as e:
@@ -237,12 +288,16 @@ class udiYoWaterDept(udi_interface.Node):
         if sensor is None:
             return
         sensor.setAttributes(attribs)
+        self._retained_low_alarm = lowAlarm
+        self._retained_high_alarm = highAlarm
+        self.persist_state(low_alarm=lowAlarm, high_alarm=highAlarm)
         self.my_setDriver('GV1', 98, 25)
         self.my_setDriver('GV2', 98, 25)
 
 
     def update(self, command = None):
         logging.info('WaterDept Update')
+        self.refresh_retain_driver(force=True)
         sensor = self._get_sensor('update')
         if sensor is None:
             return
@@ -253,6 +308,7 @@ class udiYoWaterDept(udi_interface.Node):
     commands = {
                 'SETATTR': set_attributes,             
                 'UPDATE': update,
+                'SETRETAIN': set_retain_mode,
                 }
 
 

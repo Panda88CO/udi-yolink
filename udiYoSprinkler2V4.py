@@ -26,21 +26,18 @@ from udiYoSchedule import udiYoSchedule
 
 
 class udiYoSprinkler2(udi_interface.Node):
-    from udiYolinkLib import my_setDriver, start_done, configDoneHandler,   water_meter_unit2uom, calculate_water_volume, state2ISY, update_schedule_data, node_queue, wait_for_node_done, checkNameSync, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online, runCmd
+    from udiYolinkLib import (
+        my_setDriver, start_done, configDoneHandler, water_meter_unit2uom,
+        calculate_water_volume, state2ISY, update_schedule_data, node_queue,
+        wait_for_node_done, checkNameSync, apply_profile_driver_names,
+        set_offline_notice, clear_offline_notice, wait_for_device_online,
+        runCmd, init_retain_tracking, has_retained_driver,
+        refresh_retain_driver, load_and_restore_retained_state, persist_state,
+        set_retain_mode, apply_retained_state, handle_retained_recovery,
+    )
 
     id = 'YOSPRINKLERV2'
-    '''
-       drivers = [
-            'GV0' = Manipulator State
-            'GV1' = Meter count
-            'GV2' = OnDelay
-            'GV3' = OffDelay
-            'BATLVL' = BatteryLevel
-            'GV4-9' = alarms
-            'GV10' = Supply type
-            'ST' = GV0 
-            ]
-    ''' 
+
     drivers = [
             #{'driver': 'ST', 'value': 0, 'uom': 70}, # Water flow
            
@@ -61,6 +58,7 @@ class udiYoSprinkler2(udi_interface.Node):
 
             #{'driver': 'GV10', 'value': 99, 'uom': 70}, #waterdelay type values
             {'driver': 'GV12', 'value': 99, 'uom' : 44, 'name': 'Time Delay'}, # delay valuetype
+            {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
      
             {'driver': 'GV20', 'value': 99, 'uom': 25, 'name': 'Connection State'},
             {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},
@@ -105,6 +103,11 @@ class udiYoSprinkler2(udi_interface.Node):
         self.meter_unit = None
 
         self.valveState = 99 # needed as class c device - keep value until online again 
+        self._retained_water_mode = None
+        self._retained_manual_method = None
+        self._retained_manual_amount = None
+        self._retained_water_delay = None
+        self.init_retain_tracking()
         #polyglot.subscribe(polyglot.POLL, self.poll)
         polyglot.subscribe(polyglot.START, self.start, self.address)
         polyglot.subscribe(polyglot.STOP, self.stop)
@@ -115,6 +118,7 @@ class udiYoSprinkler2(udi_interface.Node):
         self.poly.addNode(self, conn_status = None, rename = True)
         self.wait_for_node_done()
         self.node = self.poly.getNode(address)
+        self.load_and_restore_retained_state()
         self.adr_list = []
         self.adr_list.append(address)
         logging.debug('udiYoSprinkler2 INIT done- {}'.format(self.commands))
@@ -141,12 +145,16 @@ class udiYoSprinkler2(udi_interface.Node):
             tries += 1
         if self.yoSprinkler.check_system_online():
             self.clear_offline_notice()
+            self.apply_retained_state(reason='startup')
         else:
             logging.warning(f'Device {self.name} is offline at start')
+            self._was_offline = True
             self.set_offline_notice()
             self.my_setDriver('GV30', 0)
-            self.my_setDriver('ST', 0)
+            if not self.has_retained_driver('ST'):
+                self.my_setDriver('ST', 0)
             self.my_setDriver('GV20', 2)
+        self.refresh_retain_driver(force=True)
 
 
         self.meter_unit = self.yoSprinkler.get_data('meterUnit', 'attributes')
@@ -169,12 +177,54 @@ class udiYoSprinkler2(udi_interface.Node):
 
     def stop (self):
         logging.info('Stop udiYoSprinkler2')
+        self.persist_state(force=True)
         self.my_setDriver('GV30', 0)
         sprinkler = self.yoSprinkler
         if sprinkler is not None:
             sprinkler.shut_down()
         #if self.node:
         #    self.poly.delNode(self.node.address)
+
+    def _restore_retained_attrs(self, state, params):
+        if isinstance(params.get('water_mode'), str):
+            self._retained_water_mode = params['water_mode']
+        if isinstance(params.get('manual_method'), str):
+            self._retained_manual_method = params['manual_method']
+            self.mode = params['manual_method']
+        if isinstance(params.get('manual_amount'), int):
+            self._retained_manual_amount = params['manual_amount']
+        if isinstance(params.get('water_delay'), int):
+            self._retained_water_delay = params['water_delay']
+
+    def _collect_retain_snapshot(self, **overrides):
+        params_payload = {}
+        for k, attr in (
+            ('water_mode', '_retained_water_mode'),
+            ('manual_method', '_retained_manual_method'),
+            ('manual_amount', '_retained_manual_amount'),
+            ('water_delay', '_retained_water_delay'),
+        ):
+            val = overrides.get(k, getattr(self, attr, None))
+            if val is not None:
+                params_payload[k] = val
+        return {}, params_payload, None
+
+    def _reconcile_retained_state(self, mode, state, params, reason):
+        # Safety: NEVER auto-start watering (running=True) on startup or reconnect.
+        if mode not in ('params', 'all'):
+            return []
+        sprinkler = self._get_sprinkler('_reconcile_retained_state')
+        if sprinkler is None or not sprinkler.check_system_online():
+            return []
+        manual_params = {}
+        if isinstance(params.get('manual_method'), str):
+            manual_params['type'] = params['manual_method']
+        if isinstance(params.get('manual_amount'), int):
+            manual_params['value'] = params['manual_amount']
+        if manual_params:
+            sprinkler.setAttributes({'params': {'manualWater': manual_params}})
+            return [f'manualWater={manual_params}']
+        return []
 
     def _get_sprinkler(self, caller) -> Optional[YoLinkSprinkler]:
         if self.yoSprinkler is None:
@@ -228,11 +278,13 @@ class udiYoSprinkler2(udi_interface.Node):
                 message_type, message_action = message_info
                 unix_time = sprinkler.get_report_time('time')
                 self.my_setDriver('TIME', unix_time, 151)
+                self.refresh_retain_driver(force=False)
                 if message_type and 'Schedules' in str(message_type):
                     if self.schedule is not None:
                         self.schedule.update_schedule_data(source_device=sprinkler)
                     return
                 if sprinkler.check_system_online():
+                    skip_persist = self.handle_retained_recovery(sprinkler, message_type, message_action)
                     self.my_setDriver('GV30', 1)
                     if sprinkler.emptyData():
                         logging.debug('Empty data received - skip updateData')
@@ -322,7 +374,12 @@ class udiYoSprinkler2(udi_interface.Node):
                         self.my_setDriver('GV20', 1, type=message_type)
                     else:
                         self.my_setDriver('GV20', 0)
+                    if not skip_persist:
+                        if isinstance(water_delay, (int, float)):
+                            self._retained_water_delay = int(water_delay)
+                        self.persist_state()
                 else:
+                    self._was_offline = True
                     self.my_setDriver('GV30', 0)
                     self.my_setDriver('GV20', 2)
                 
@@ -357,10 +414,13 @@ class udiYoSprinkler2(udi_interface.Node):
             logging.debug(f'start_stop watermode: {mode}')      
             if mode == 0:
                 data['params']['waterMode'] = 'manual'
+                self._retained_water_mode = 'manual'
             elif mode == 1:
                 data['params']['waterMode'] = 'schedule'    
+                self._retained_water_mode = 'schedule'
 
         sprinkler.setDevice(data)
+        self.persist_state()
 
 
         #self.node.reportCmd('DON')
@@ -379,9 +439,12 @@ class udiYoSprinkler2(udi_interface.Node):
         logging.debug(f'set_watermode mode: {mode}')      
         if mode == 0:
             data['params']['waterMode'] = 'manual'
+            self._retained_water_mode = 'manual'
         elif mode == 1:
             data['params']['waterMode'] = 'schedule'    
+            self._retained_water_mode = 'schedule'
         sprinkler.setDevice(data)
+        self.persist_state()
 
     def set_attributes(self, command):
         logging.info(f'set_attributes {command}')
@@ -412,12 +475,17 @@ class udiYoSprinkler2(udi_interface.Node):
                     amount = amount / 0.264172
                 amount = amount * float(self.step_factor)
             data['params'] ['manualWater']['value'] = int(amount) 
+            self._retained_manual_amount = int(amount)
+        if self.mode:
+            self._retained_manual_method = self.mode
            
         sprinkler.setAttributes(data)
+        self.persist_state()
 
 
     def update(self, command = None):
         logging.info('Update Status Executed')
+        self.refresh_retain_driver(force=True)
         sprinkler = self._get_sprinkler('update')
         if sprinkler is None:
             return
@@ -443,6 +511,8 @@ class udiYoSprinkler2(udi_interface.Node):
             }
         }
         sprinkler.setAttributes(data)   
+        self._retained_water_delay = delay_time
+        self.persist_state(water_delay=delay_time)
 
     commands = {
                 'UPDATE': update,
@@ -450,6 +520,7 @@ class udiYoSprinkler2(udi_interface.Node):
                 #'WATERMODE' : set_watermode,
                 'WATTRIB' : set_attributes,
                 'WDELAY' : set_delay,
+                'SETRETAIN' : set_retain_mode,
                 }
 
 

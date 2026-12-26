@@ -23,11 +23,23 @@ import time
 
 
 class udiYoLeakSensor(udi_interface.Node):
-    from udiYolinkLib import my_setDriver, start_done, configDoneHandler,  save_cmd_state, retrieve_cmd_state, state2ISY, node_queue, wait_for_node_done, checkNameSync, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online, runCmd
+    from udiYolinkLib import (
+        my_setDriver, start_done, configDoneHandler, save_cmd_state,
+        retrieve_cmd_state, state2ISY, node_queue, wait_for_node_done,
+        checkNameSync, apply_profile_driver_names, set_offline_notice,
+        clear_offline_notice, wait_for_device_online, runCmd,
+        init_retain_tracking, has_retained_driver, refresh_retain_driver,
+        load_and_restore_retained_state, persist_state, set_retain_mode,
+        apply_retained_state, handle_retained_recovery,
+    )
 
     id = 'YOLEAKSENS'
-    
-        
+
+    _RETAIN_DRIVER_MAP = {
+        'GV2': {'section': 'params', 'key': 'cmd_state', 'uom': 25, 'transform': lambda v: int(v)},
+        'GV4': {'section': 'params', 'key': 'beep', 'uom': 25, 'transform': lambda v: int(v) == 1},
+    }
+
     drivers = [
             {'driver': 'ST', 'value': 0, 'uom': 25, 'name': 'Water State'}, #basic leak
             {'driver': 'GV0', 'value': 99, 'uom': 25, 'name': 'Water State (Legacy)'}, # legacy basic leak 
@@ -46,6 +58,7 @@ class udiYoLeakSensor(udi_interface.Node):
             {'driver': 'GV9', 'value': 0, 'uom': 25, 'name': 'Sensor Error'}, #Sensor Detecto Error
             {'driver': 'GV10', 'value': 0, 'uom': 25, 'name': 'Reminder'}, #Reminder Alert            
 
+            {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
             {'driver': 'GV20', 'value': 99, 'uom': 25, 'name': 'Connection State'},   
             {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},
 
@@ -74,6 +87,8 @@ class udiYoLeakSensor(udi_interface.Node):
         self.system_ready=False
         self.last_state = 99
         self.cmd_state = self.retrieve_cmd_state()
+        self._retained_beep = None
+        self.init_retain_tracking()
         self.n_queue = []   
         #polyglot.subscribe(polyglot.CUSTOMPARAMS, self.parameterHandler)
         #polyglot.subscribe(polyglot.POLL, self.poll)
@@ -87,6 +102,7 @@ class udiYoLeakSensor(udi_interface.Node):
         self.poly.addNode(self, conn_status = None, rename = True)
         self.wait_for_node_done()
         self.node = self.poly.getNode(address)
+        self.load_and_restore_retained_state()
         self.temp_unit = self.yoAccess.get_temp_unit()
         self.adr_list = []
         self.adr_list.append(address)
@@ -110,12 +126,16 @@ class udiYoLeakSensor(udi_interface.Node):
             tries += 1
         if self.yoLeakSensor.check_system_online():
             self.clear_offline_notice()
+            self.apply_retained_state(reason='startup')
         else:
             logging.warning(f'Device {self.name} is offline at start')
+            self._was_offline = True
             self.set_offline_notice()
             self.my_setDriver('GV30', 0)
-            self.my_setDriver('ST', 0)
+            if not self.has_retained_driver('ST'):
+                self.my_setDriver('ST', 0)
             self.my_setDriver('GV20', 2)
+        self.refresh_retain_driver(force=True)
         self.start_done()
 
         #time.sleep(3)
@@ -127,12 +147,43 @@ class udiYoLeakSensor(udi_interface.Node):
     
     def stop (self):
         logging.info('Stop udiYoLeakSensor ')
+        self.persist_state(force=True)
         self.my_setDriver('GV30', 0)
         sensor = self._get_sensor('stop')
         if sensor is not None:
             sensor.shut_down()
         #if self.node:
         #    self.poly.delNode(self.node.address)  
+
+    def _restore_retained_attrs(self, state, params):
+        if isinstance(params.get('cmd_state'), int):
+            self.cmd_state = params['cmd_state']
+        if isinstance(params.get('beep'), bool):
+            self._retained_beep = params['beep']
+
+    def _collect_retain_snapshot(self, cmd_state=None, beep=None):
+        params_payload = {}
+        cs = cmd_state if isinstance(cmd_state, int) else self.cmd_state
+        if isinstance(cs, int) and cs != 99:
+            params_payload['cmd_state'] = cs
+        bp = beep if isinstance(beep, bool) else self._retained_beep
+        if isinstance(bp, bool):
+            params_payload['beep'] = bp
+        return {}, params_payload, None
+
+    def _reconcile_retained_state(self, mode, state, params, reason):
+        if mode not in ('params', 'all'):
+            return []
+        sensor = self._get_sensor('_reconcile_retained_state')
+        if sensor is None or not sensor.check_system_online():
+            return []
+        target_beep = params.get('beep')
+        if isinstance(target_beep, bool):
+            live_beep = sensor.get_data('beep')
+            if isinstance(live_beep, bool) and live_beep != target_beep:
+                sensor.setAttributes({'beep': target_beep})
+                return [f'beep={target_beep}']
+        return []
 
     def _get_sensor(self, caller):
         sensor = getattr(self, 'yoLeakSensor', None)
@@ -165,10 +216,13 @@ class udiYoLeakSensor(udi_interface.Node):
                 time.sleep(0.5)
             message_info = sensor.get_message_type()
             message_type = message_info[0] if isinstance(message_info, (list, tuple)) and len(message_info) >= 1 else None
+            message_action = message_info[1] if isinstance(message_info, (list, tuple)) and len(message_info) >= 2 else None
             unix_time = sensor.get_report_time('reportAt')
             self.my_setDriver('TIME', unix_time, 151)
+            self.refresh_retain_driver(force=False)
 
             if sensor.check_system_online():
+                skip_persist = self.handle_retained_recovery(sensor, message_type, message_action)
                 waterState = sensor.get_data('state', 'state')
 
                 if waterState in ['alert', 'wet']:
@@ -216,6 +270,8 @@ class udiYoLeakSensor(udi_interface.Node):
                     elif self.temp_unit == 1:
                         self.my_setDriver('CLITEMP', round(devTemp*9/5+32,0), 17, type=message_type)
                 beeping = sensor.get_data('beep')    
+                if isinstance(beeping, bool) and not skip_persist:
+                    self._retained_beep = beeping
                 self.my_setDriver('GV4', self.state2ISY(beeping), type=message_type)
                 opmode= sensor.get_data('sensorMode', 'state')
                 if opmode in ['WaterLeak', None]:   
@@ -241,8 +297,10 @@ class udiYoLeakSensor(udi_interface.Node):
                     self.my_setDriver('GV20', 1)
                 else:
                     self.my_setDriver('GV20', 0)             
+                if not skip_persist:
+                    self.persist_state()
             else:
-
+                self._was_offline = True
                 self.my_setDriver('GV30', 0)
                 self.my_setDriver('GV20', 2)       
 
@@ -263,6 +321,8 @@ class udiYoLeakSensor(udi_interface.Node):
         if sensor is None:
             return
         sensor.setAttributes(params)
+        self._retained_beep = beeping
+        self.persist_state(beep=beeping)
 
 
 
@@ -272,9 +332,11 @@ class udiYoLeakSensor(udi_interface.Node):
         self.cmd_state = ctrl
         self.my_setDriver('GV2', self.cmd_state)
         self.save_cmd_state(self.cmd_state)
+        self.persist_state(cmd_state=self.cmd_state)
 
     def update(self, command = None):
         logging.info('Leak Sensor Update Status Executed')
+        self.refresh_retain_driver(force=True)
         sensor = self._get_sensor('update')
         if sensor is None:
             return
@@ -284,6 +346,7 @@ class udiYoLeakSensor(udi_interface.Node):
                 'SETCMD': set_cmd,    
                 'SETBEEP': set_beep_alert,    
                 'UPDATE': update,
+                'SETRETAIN': set_retain_mode,
                 }
 
 

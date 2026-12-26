@@ -34,22 +34,31 @@ class udiYoGarageFinger(udi_interface.Node):
         my_setDriver, start_done, configDoneHandler, wait_for_node_done,
         node_queue, checkNameSync, apply_profile_driver_names,
         set_offline_notice, clear_offline_notice, wait_for_device_online,
-        set_node_custom, get_node_custom
+        set_node_custom, get_node_custom, init_retain_tracking,
+        has_retained_driver, refresh_retain_driver,
+        load_and_restore_retained_state, persist_state, set_retain_mode,
     )
     id = 'YOFINGER'
-    
-    '''
-       drivers = [
-            'ST' = State (0: Standby, 1: Active) or Door State when paired with sensor
-            'GV1' = Travel Time (1-60 sec)
-            'GV30' = Online State
-            'GV20' = Connection State
-            ]
-    '''
-        
+
+    _RETAIN_DRIVER_MAP = {
+        'GV1': {
+            'section': 'params',
+            'key': 'travel_time',
+            'uom': 57,
+            'transform': lambda v: max(1, min(60, int(round(float(v))))),
+        },
+        'ST': {
+            'section': 'state',
+            'key': 'door_state',
+            'uom': 25,
+            'transform': lambda v: int(v),
+        },
+    }
+
     drivers = [
             {'driver': 'ST', 'value': 0, 'uom': 25, 'name': 'State'},
             {'driver': 'GV1', 'value': 15, 'uom': 57, 'name': 'Travel Time'},
+            {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
             {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},
             {'driver': 'GV20', 'value': 99, 'uom': 25, 'name': 'Connection State'},
             ]
@@ -77,6 +86,7 @@ class udiYoGarageFinger(udi_interface.Node):
         self._pulse_abort = threading.Event()
         self.paired_sensor = None
         self.last_sensor_state = None
+        self.init_retain_tracking()
 
         polyglot.subscribe(polyglot.START, self.start, self.address)
         polyglot.subscribe(polyglot.STOP, self.stop)
@@ -91,6 +101,7 @@ class udiYoGarageFinger(udi_interface.Node):
             self.drivers = [
                 {'driver': 'ST', 'value': 99, 'uom': 25, 'name': 'Door State'},
                 {'driver': 'GV1', 'value': 15, 'uom': 57, 'name': 'Travel Time'},
+                {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
                 {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},
                 {'driver': 'GV20', 'value': 99, 'uom': 25, 'name': 'Connection State'},
             ]
@@ -99,6 +110,7 @@ class udiYoGarageFinger(udi_interface.Node):
             self.drivers = [
                 {'driver': 'ST', 'value': 0, 'uom': 25, 'name': 'State'},
                 {'driver': 'GV1', 'value': 15, 'uom': 57, 'name': 'Travel Time'},
+                {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
                 {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},
                 {'driver': 'GV20', 'value': 99, 'uom': 25, 'name': 'Connection State'},
             ]
@@ -108,6 +120,7 @@ class udiYoGarageFinger(udi_interface.Node):
         self.poly.addNode(self, conn_status=None, rename=True)
         self.wait_for_node_done()
         self.node = self.poly.getNode(address)
+        self.load_and_restore_retained_state()
         self.adr_list = []
         self.adr_list.append(address)
         self.node_ready = True
@@ -234,6 +247,7 @@ class udiYoGarageFinger(udi_interface.Node):
         self._travel_time_val = float(val)
         self.save_travel_time(val)
         self.my_setDriver('GV1', val, 57)
+        self.persist_state(travel_time=val)
 
     @property
     def travel_time(self):
@@ -355,6 +369,7 @@ class udiYoGarageFinger(udi_interface.Node):
                 if self.state != STATE_CLOSED:
                     self.state = STATE_CLOSED
                     self.my_setDriver('ST', STATE_CLOSED)
+                    self.persist_state(door_state=STATE_CLOSED)
                     if self.node:
                         self.node.reportCmd('DOF')
             elif sensor_state == 1:  # Sensor Open
@@ -363,6 +378,7 @@ class udiYoGarageFinger(udi_interface.Node):
                     logging.info(f'{self.name} - External door opening detected via sensor')
                     self.state = STATE_OPENING
                     self.my_setDriver('ST', STATE_OPENING)
+                    self.persist_state(door_state=STATE_OPENING)
                     if self.node:
                         self.node.reportCmd('DON')
                     self._start_travel_timer(STATE_OPEN, self.travel_time)
@@ -371,6 +387,7 @@ class udiYoGarageFinger(udi_interface.Node):
                     logging.warning(f'{self.name} - Sensor opened while closing; possible safety reverse')
                     self.state = STATE_OPENING
                     self.my_setDriver('ST', STATE_OPENING)
+                    self.persist_state(door_state=STATE_OPENING)
                     if self.node:
                         self.node.reportCmd('DON')
                     self._start_travel_timer(STATE_OPEN, self.travel_time)
@@ -396,21 +413,25 @@ class udiYoGarageFinger(udi_interface.Node):
             if target_state == STATE_OPEN and self.state == STATE_OPENING:
                 self.state = STATE_OPEN
                 self.my_setDriver('ST', STATE_OPEN)
+                self.persist_state(door_state=STATE_OPEN)
             elif target_state == STATE_CLOSED and self.state == STATE_CLOSING:
                 if self.paired_sensor is not None:
                     sensor_state = self.paired_sensor.doorState()
                     if sensor_state == 0:
                         self.state = STATE_CLOSED
                         self.my_setDriver('ST', STATE_CLOSED)
+                        self.persist_state(door_state=STATE_CLOSED)
                         if self.node:
                             self.node.reportCmd('DOF')
                     else:
                         logging.warning(f'{self.name} - Travel timer expired for closing but sensor is still open')
                         self.state = STATE_HALF_CLOSED
                         self.my_setDriver('ST', STATE_HALF_CLOSED)
+                        self.persist_state(door_state=STATE_HALF_CLOSED)
                 else:
                     self.state = STATE_CLOSED
                     self.my_setDriver('ST', STATE_CLOSED)
+                    self.persist_state(door_state=STATE_CLOSED)
                     if self.node:
                         self.node.reportCmd('DOF')
 
@@ -478,6 +499,7 @@ class udiYoGarageFinger(udi_interface.Node):
             t = threading.Thread(target=self._delayed_sensor_search, daemon=True)
             t.start()
 
+        self.refresh_retain_driver(force=True)
         self.start_done()
 
     def initNode(self):
@@ -494,12 +516,32 @@ class udiYoGarageFinger(udi_interface.Node):
 
     def stop(self):
         logging.info('Stop udiYoGarageFinger')
+        self.persist_state(force=True)
         self._cancel_travel_timer()
         self._pulse_abort.set()
         self.my_setDriver('GV30', 0)
         door_control = self.yoDoorControl
         if door_control is not None:
             door_control.shut_down()
+
+    def _restore_retained_attrs(self, state, params):
+        tt = params.get('travel_time')
+        if isinstance(tt, (int, float)) and 1 <= int(round(tt)) <= 60:
+            self._travel_time_val = float(int(round(tt)))
+        ds = state.get('door_state')
+        if isinstance(ds, int) and ds in (STATE_CLOSED, STATE_OPEN, STATE_OPENING, STATE_CLOSING, STATE_HALF_OPEN, STATE_HALF_CLOSED):
+            self.state = ds
+
+    def _collect_retain_snapshot(self, travel_time=None, door_state=None):
+        state_payload = {}
+        params_payload = {}
+        tt = travel_time if isinstance(travel_time, (int, float)) else self._travel_time_val
+        if isinstance(tt, (int, float)) and 1 <= int(round(tt)) <= 60:
+            params_payload['travel_time'] = int(round(tt))
+        ds = door_state if isinstance(door_state, int) else self.state
+        if isinstance(ds, int) and ds != STATE_UNKNOWN:
+            state_payload['door_state'] = ds
+        return state_payload, params_payload, None
 
     def _get_door_control(self, caller):
         if self.yoDoorControl is None:
@@ -522,6 +564,8 @@ class udiYoGarageFinger(udi_interface.Node):
 
                 if door_control.check_system_online():
                     self.my_setDriver('GV30', 1)
+                    self.refresh_retain_driver(force=False)
+                    self.persist_state()
                 else:
                     self.my_setDriver('GV20', 2)
                     self.my_setDriver('GV30', 0)
@@ -626,4 +670,5 @@ class udiYoGarageFinger(udi_interface.Node):
         'TOGGLE': toggleDoor,
         'SET_TIME': set_travel_time,
         'SETTIME': set_travel_time,
+        'SETRETAIN': set_retain_mode,
     }

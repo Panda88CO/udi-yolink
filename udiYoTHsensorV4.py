@@ -23,27 +23,21 @@ from yolinkTHsensorV2 import YoLinkTHSensor
 
 
 class udiYoTHsensor(udi_interface.Node):
-    from udiYolinkLib import my_setDriver, start_done, configDoneHandler,  save_cmd_state, retrieve_cmd_state, node_queue, wait_for_node_done, checkNameSync, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online, runCmd
+    from udiYolinkLib import (
+        my_setDriver, start_done, configDoneHandler, save_cmd_state,
+        retrieve_cmd_state, node_queue, wait_for_node_done, checkNameSync,
+        apply_profile_driver_names, set_offline_notice, clear_offline_notice,
+        wait_for_device_online, runCmd, init_retain_tracking,
+        has_retained_driver, refresh_retain_driver,
+        load_and_restore_retained_state, persist_state, set_retain_mode,
+    )
 
     id = 'YOTHSENS'
-    
-    '''
-       drivers = [
-            'GV0' = TempC
-            'GV1' = Low Temp Alarm
-            'GV2' = high Temp Alarm 
-            'GV3' = Humidity
-            'GV4' = Low Humidity Alarm
-            'GV5' = High Humidity Alarm
-            'GV6' = BatteryLevel
-            'GV7' = BatteryAlarm
-            'GV8' = ALARM
-            'GV9' = command setting 
-            'ST' = Online
-            ]
 
-    ''' 
-        
+    _RETAIN_DRIVER_MAP = {
+        'GV9': {'section': 'params', 'key': 'cmd_state', 'uom': 25, 'transform': lambda v: int(v)},
+    }
+
     drivers = [
 
             {'driver': 'CLITEMP', 'value': 0, 'uom': 4, 'name': 'Sensor Temperature (legacy)'},
@@ -65,6 +59,7 @@ class udiYoTHsensor(udi_interface.Node):
             {'driver': 'GV16', 'value': 0, 'uom': 51, 'name': 'Low Humidity  24H'},
             {'driver': 'GV17', 'value': 0, 'uom': 51, 'name': 'High Humidity 24H'},
             {'driver': 'ST', 'value': 0, 'uom': 4, 'name': 'Sensor Temperature'},
+            {'driver': 'GV29', 'value': 1, 'uom': 25, 'name': 'Retain State'},
             {'driver': 'GV30', 'value': 99, 'uom': 25, 'name': 'Online State'},            
             {'driver': 'GV20', 'value': 99, 'uom': 25, 'name': 'Connection State'},            
              {'driver': 'TIME', 'value' :0, 'uom': 151, 'name': 'Last device update'},    
@@ -89,6 +84,7 @@ class udiYoTHsensor(udi_interface.Node):
 
 
         self.cmd_state = self.retrieve_cmd_state()
+        self.init_retain_tracking()
         is_fahrenheit = (self.temp_unit == 1) or (isinstance(self.temp_unit, str) and (self.temp_unit.strip().upper().startswith('F') or self.temp_unit.strip() == '1'))
         model = str(self.devInfo['modelName'][:6])
         if model in ['YS8017', 'YS8014', 'YS8004', 'YS8008']:
@@ -118,6 +114,7 @@ class udiYoTHsensor(udi_interface.Node):
         self.wait_for_node_done()
 
         self.node = self.poly.getNode(address)
+        self.load_and_restore_retained_state()
         self.adr_list = []
         self.adr_list.append(address)
         self.node_ready = True
@@ -146,10 +143,13 @@ class udiYoTHsensor(udi_interface.Node):
             self.temp_unit = self.yoAccess.get_temp_unit()
         else:
             logging.warning(f'Device {self.name} is offline at start')
+            self._was_offline = True
             self.set_offline_notice()
             self.my_setDriver('GV30', 0)
-            self.my_setDriver('ST', 0)
+            if not self.has_retained_driver('ST'):
+                self.my_setDriver('ST', 0)
             self.my_setDriver('GV20', 2)
+        self.refresh_retain_driver(force=True)
         self.start_done()
         #self.my_setDriver('GV30', 1)
 
@@ -162,12 +162,24 @@ class udiYoTHsensor(udi_interface.Node):
     
     def stop (self):
         logging.info('Stop udiYoTHsensor')
+        self.persist_state(force=True)
         self.my_setDriver('GV30', 0)
         sensor = self._get_sensor('stop')
         if sensor is not None:
             sensor.shut_down()
         #if self.node:
         #    self.poly.delNode(self.node.address)
+
+    def _restore_retained_attrs(self, state, params):
+        if isinstance(params.get('cmd_state'), int):
+            self.cmd_state = params['cmd_state']
+
+    def _collect_retain_snapshot(self, cmd_state=None):
+        val = cmd_state if isinstance(cmd_state, int) else self.cmd_state
+        params_payload = {}
+        if isinstance(val, int) and val != 99:
+            params_payload['cmd_state'] = val
+        return {}, params_payload, None
 
     def _get_sensor(self, caller):
         sensor = getattr(self, 'yoTHsensor', None)
@@ -218,6 +230,7 @@ class udiYoTHsensor(udi_interface.Node):
             message_type = message_info[0] if isinstance(message_info, (list, tuple)) and len(message_info) >= 1 else None
             unix_time = sensor.get_report_time('reportAt')
             self.my_setDriver('TIME', unix_time, 151)
+            self.refresh_retain_driver(force=False)
             if sensor.check_system_online():
                 tempC = sensor.get_data('temperature', 'state')
                 tempLimMin = sensor.get_data('min', 'tempLimit')
@@ -310,7 +323,9 @@ class udiYoTHsensor(udi_interface.Node):
                     self.my_setDriver('GV20', 1)
                 else:
                     self.my_setDriver('GV20', 0)                
+                self.persist_state()
             else:
+                self._was_offline = True
                 self.my_setDriver('GV30', 0)
                 self.my_setDriver('GV20', 2)
 
@@ -329,9 +344,11 @@ class udiYoTHsensor(udi_interface.Node):
         self.cmd_state = ctrl
         self.my_setDriver('GV9', self.cmd_state)
         self.save_cmd_state(self.cmd_state)
+        self.persist_state(cmd_state=self.cmd_state)
 
     def update(self, command = None):
         logging.info('THsensor Update')
+        self.refresh_retain_driver(force=True)
         sensor = self._get_sensor('update')
         if sensor is None:
             return
@@ -340,6 +357,7 @@ class udiYoTHsensor(udi_interface.Node):
     commands = {
                 'SETCMD': set_cmd,             
                 'UPDATE': update,
+                'SETRETAIN': set_retain_mode,
                 }
 
 
