@@ -28,6 +28,7 @@ class udiYoVibrationSensor(udi_interface.Node):
         wait_for_device_online, runCmd, init_retain_tracking,
         has_retained_driver, refresh_retain_driver,
         load_and_restore_retained_state, persist_state, set_retain_mode,
+        apply_retained_state,
     )
 
     id = 'YOVIBRASENS'

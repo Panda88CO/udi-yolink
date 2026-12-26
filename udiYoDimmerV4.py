@@ -299,13 +299,17 @@ class udiYoDimmer(udi_interface.Node):
             self.dim_setting['previous'] = self._brightness
 
     def _collect_retain_snapshot(self, power=None, brightness=None, on_delay=None, off_delay=None, dim_up=None, dim_down=None, led_status=None):
-        norm_power = self._normalize_binary_state(power) if power is not None else self._normalize_binary_state(self._power_state if self._power_state is not None else self.last_state)
-        b_val = brightness if isinstance(brightness, (int, float)) and 0 <= brightness <= 100 else self._brightness
-        on_d = on_delay if isinstance(on_delay, int) and on_delay >= 0 else self.onDelay
-        off_d = off_delay if isinstance(off_delay, int) and off_delay >= 0 else self.offDelay
-        d_up = dim_up if isinstance(dim_up, (int, float)) and 0 <= dim_up <= 100 else self.dim_setting.get('dim_up')
-        d_down = dim_down if isinstance(dim_down, (int, float)) and 0 <= dim_down <= 100 else self.dim_setting.get('dim_down')
-        led_val = led_status if isinstance(led_status, int) and led_status in (0, 1) else self._led_state
+        raw_power = power if power is not None else getattr(self, '_power_state', None)
+        if raw_power is None:
+            raw_power = getattr(self, 'last_state', None)
+        norm_power = self._normalize_binary_state(raw_power)
+        b_val = brightness if isinstance(brightness, (int, float)) and 0 <= brightness <= 100 else getattr(self, '_brightness', None)
+        on_d = on_delay if isinstance(on_delay, int) and on_delay >= 0 else getattr(self, 'onDelay', None)
+        off_d = off_delay if isinstance(off_delay, int) and off_delay >= 0 else getattr(self, 'offDelay', None)
+        dim_cfg = getattr(self, 'dim_setting', None) if isinstance(getattr(self, 'dim_setting', None), dict) else {}
+        d_up = dim_up if isinstance(dim_up, (int, float)) and 0 <= dim_up <= 100 else dim_cfg.get('dim_up')
+        d_down = dim_down if isinstance(dim_down, (int, float)) and 0 <= dim_down <= 100 else dim_cfg.get('dim_down')
+        led_val = led_status if isinstance(led_status, int) and led_status in (0, 1) else getattr(self, '_led_state', None)
 
         state_payload = {}
         params_payload = {}

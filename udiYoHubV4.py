@@ -30,7 +30,7 @@ class udiYoBatteryHub(udi_interface.Node):
         set_offline_notice, clear_offline_notice, wait_for_device_online,
         runCmd, init_retain_tracking, has_retained_driver,
         refresh_retain_driver, load_and_restore_retained_state, persist_state,
-        set_retain_mode,
+        set_retain_mode, apply_retained_state,
     )
 
     id = 'YOHUBBAT'
@@ -210,7 +210,7 @@ class udiYoHub(udi_interface.Node):
         set_offline_notice, clear_offline_notice, wait_for_device_online,
         runCmd, init_retain_tracking, has_retained_driver,
         refresh_retain_driver, load_and_restore_retained_state, persist_state,
-        set_retain_mode,
+        set_retain_mode, apply_retained_state,
     )
     id = 'YOHUB'
     drivers = [

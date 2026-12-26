@@ -88,6 +88,9 @@ class MockPolyglot:
     def getNode(self, addr):
         return self.nodes.get(addr, MagicMock())
 
+    def getNodes(self):
+        return self.nodes
+
     def addNode(self, node, conn_status=None, rename=True):
         self.nodes[node.address] = node
         return node

@@ -252,7 +252,25 @@ class TestRetainBehaviors(unittest.TestCase):
         wm.yoWaterCtrl.setValveState.assert_called_once_with('closed')
 
     def test_thermostat_and_properties_active_restore(self):
-        tstat, poly, _ = create_test_node(udiYoThermostat, model_name='YS4003', dev_type='Thermostat', address='th01')
+        poly = MockPolyglot()
+        yo_access = MockYoAccess(temp_unit=0, water_unit=0)
+        dev_info = {
+            'modelName': 'YS4003',
+            'name': 'TestThermostat',
+            'type': 'Thermostat',
+            'deviceId': 'd88b4c01000001',
+            'token': 'mock_token',
+        }
+        with patch.object(
+            udiYoThermostat,
+            'wait_for_node_done',
+            lambda self: setattr(self, 'sub_nodes_ready', True),
+        ):
+            tstat = udiYoThermostat(poly, 'th01', 'th01', 'TestThermostat', yo_access, dev_info)
+        tstat.node_ready = True
+        tstat.system_ready = True
+        tstat.configDone = True
+        tstat.node = MagicMock()
         tstat.set_retain_mode({'value': 4})  # all
         tstat.persist_state(mode='heat', fan='auto', sche='hold', low_temp_c=21.0, high_temp_c=24.0, eco_mode='off')
         tstat.yoThermostat = MagicMock()

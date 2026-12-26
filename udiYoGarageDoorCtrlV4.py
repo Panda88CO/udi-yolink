@@ -37,6 +37,7 @@ class udiYoGarageDoor(udi_interface.Node):
         set_node_custom, get_node_custom, init_retain_tracking,
         has_retained_driver, refresh_retain_driver,
         load_and_restore_retained_state, persist_state, set_retain_mode,
+        apply_retained_state,
     )
     id = 'YOGARAGE'
 

@@ -532,7 +532,7 @@ class TestGarageDynamicProfileIntegration(TestGarageDoorBase):
         self.assertIsNotNone(finger_nd)
 
         accepted_cmd_ids = [c['id'] for c in finger_nd['cmds']['accepts']]
-        self.assertEqual(accepted_cmd_ids, ['TOGGLE', 'SET_TIME'])
+        self.assertEqual(accepted_cmd_ids, ['TOGGLE', 'SET_TIME', 'SETRETAIN'])
         self.assertEqual(finger_nd['cmds']['sends'], [])
 
 
