@@ -1,0 +1,11 @@
+{
+  "address": "sensor01",
+  "drivers": {},
+  "node_id": "YODOORSENS",
+  "params": {
+    "cmd_state": 0
+  },
+  "schema_version": 1,
+  "state": {},
+  "updated_at": 1798270841
+}

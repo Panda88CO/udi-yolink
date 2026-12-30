@@ -21,6 +21,7 @@ import threading
 import time
 from yolinkOutletV2 import YoLinkOutlet
 from udiYoSchedule import udiYoSchedule
+from udiYolinkLib import extract_command_value
 
 
 class udiYoOutlet(udi_interface.Node):
@@ -313,9 +314,16 @@ class udiYoOutlet(udi_interface.Node):
         outlet = self._get_outlet('outletControl')
         if outlet is None:
             return
-        ctrl = int(command.get('value'))  
+        raw = extract_command_value(command, ('SWCTRL',))
+        if raw is None:
+            logging.warning(f'udiYoOutlet outletControl missing value in command: {command}')
+            return
+        try:
+            ctrl = int(raw)
+        except (ValueError, TypeError):
+            logging.warning(f'udiYoOutlet outletControl invalid value {raw!r} in command: {command}')
+            return
         logging.info('udiYoOutlet outletControl - {}'.format(ctrl))
-        ctrl = int(command.get('value'))
         if ctrl == 1:
             outlet.setState('open')
         elif ctrl == 0:
@@ -362,9 +370,24 @@ class udiYoOutlet(udi_interface.Node):
         outlet = self._get_outlet('program_delays')
         if outlet is None:
             return
-        query = command.get("query")
-        self.onDelay = int(query.get("ondelay.uom44"))
-        self.offDelay = int(query.get("offdelay.uom44"))
+        on_raw = extract_command_value(command, ('ondelay',), allow_single_fallback=False)
+        off_raw = extract_command_value(command, ('offdelay',), allow_single_fallback=False)
+        if (on_raw is None or off_raw is None) and isinstance(command, dict):
+            query = command.get("query")
+            if isinstance(query, dict):
+                if on_raw is None:
+                    on_raw = query.get("ondelay.uom44")
+                if off_raw is None:
+                    off_raw = query.get("offdelay.uom44")
+        if on_raw is None or off_raw is None:
+            logging.warning(f'udiYoOutlet program_delays missing delay parameters in command: {command}')
+            return
+        try:
+            self.onDelay = int(on_raw)
+            self.offDelay = int(off_raw)
+        except (ValueError, TypeError):
+            logging.warning(f'udiYoOutlet program_delays invalid delay values ({on_raw!r}, {off_raw!r})')
+            return
         self.my_setDriver('GV1', self.onDelay * 60)
         self.my_setDriver('GV2', self.offDelay * 60 )
         outlet.setDelayList([{'on':self.onDelay, 'off':self.offDelay}]) 

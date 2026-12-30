@@ -1,0 +1,11 @@
+{
+  "address": "finger01",
+  "drivers": {},
+  "node_id": "YOFINGER",
+  "params": {
+    "travel_time": 30
+  },
+  "schema_version": 1,
+  "state": {},
+  "updated_at": 1798270842
+}

@@ -423,15 +423,74 @@ def _resolve_controller_unit(controller, attr_name, getter_name):
     return None
 
 
-def _extract_node_id(node):
+def _extract_node_id(node, preserve_case=False):
     """Extract normalized nodeDef ID from an instantiated node object or dict."""
     if isinstance(node, dict):
         nid = node.get('nodeDefId') or node.get('id')
     else:
         nid = getattr(node, 'id', None)
     if isinstance(nid, str) and nid.strip():
-        return nid.strip().upper()
+        return nid.strip() if preserve_case else nid.strip().upper()
     return None
+
+
+def _get_db_nodes_for_node(node):
+    """Return cached or fetched PG3 DB node entries for a node instance, or [] if unavailable."""
+    poly = getattr(node, 'poly', None)
+    if poly is None:
+        return []
+    cached = getattr(poly, '_yolink_nodes_in_db', None)
+    if isinstance(cached, (list, tuple)):
+        return cached
+    getter = getattr(poly, 'getNodesFromDb', None)
+    if callable(getter):
+        try:
+            res = getter()
+            if isinstance(res, (list, tuple)):
+                return res
+        except Exception as e:
+            logging.debug(f"Could not read DB nodes via poly.getNodesFromDb(): {e}")
+    return []
+
+
+def resolve_legacy_db_nodedef_id(node, target_id):
+    """
+    Preserve a legacy case-differing nodeDefId from PG3 DB when the primary node has
+    child sub-nodes, preventing PG3/IoX addNode HTTP 400 errors on case-only upgrades.
+    """
+    if not isinstance(target_id, str) or not target_id.strip():
+        return target_id
+    addr = getattr(node, 'address', None)
+    if not isinstance(addr, str) or not addr:
+        return target_id
+    db_nodes = _get_db_nodes_for_node(node)
+    if not db_nodes:
+        return target_id
+    entry = None
+    for candidate in db_nodes:
+        if isinstance(candidate, dict) and candidate.get('address') == addr:
+            entry = candidate
+            break
+    if entry is None:
+        return target_id
+    db_id = entry.get('nodeDefId')
+    if (
+        isinstance(db_id, str)
+        and db_id.strip()
+        and db_id != target_id
+        and db_id.upper() == target_id.upper()
+    ):
+        has_children = any(
+            isinstance(o, dict) and o.get('primaryNode') == addr and o.get('address') != addr
+            for o in db_nodes
+        )
+        if has_children:
+            logging.info(
+                f"Preserving legacy nodeDefId '{db_id}' for {addr} "
+                "(has child sub-nodes; prevents PG3/IoX addNode HTTP 400)"
+            )
+            return db_id
+    return target_id
 
 
 def get_active_nodedef_ids(controller=None):
@@ -439,7 +498,8 @@ def get_active_nodedef_ids(controller=None):
     Extract the set of active nodeDef IDs for nodes instantiated or managed by controller.
     Always includes 'SETUP'.
     Prefers exact instantiated node IDs (Tier 1) or DB node IDs (Tier 2) without
-    expanding unused variants. Falls back to unit-aware deviceList mapping (Tier 3).
+    expanding unused variants, preserving exact legacy casing when present.
+    Falls back to unit-aware deviceList mapping (Tier 3).
     Returns None if controller is None or has no identifiable active nodes beyond 'SETUP'.
     """
     if controller is None:
@@ -460,7 +520,7 @@ def get_active_nodedef_ids(controller=None):
                 else:
                     nodes_iterable = []
                 for node in nodes_iterable:
-                    nid = _extract_node_id(node)
+                    nid = _extract_node_id(node, preserve_case=True)
                     if nid:
                         live_ids.add(nid)
             except Exception as e:
@@ -469,22 +529,33 @@ def get_active_nodedef_ids(controller=None):
     yolink_nodes = getattr(controller, 'yolink_nodes', None)
     if isinstance(yolink_nodes, dict):
         for node in yolink_nodes.values():
-            nid = _extract_node_id(node)
+            nid = _extract_node_id(node, preserve_case=True)
             if nid:
                 live_ids.add(nid)
 
+    nodes_in_db = getattr(controller, 'nodes_in_db', None)
     if len(live_ids) > 1:
+        # Belt-and-suspenders: include any legacy non-uppercase nodeDefId still in PG3 DB
+        # whose uppercase form matches an active live nodeDefId.
+        if isinstance(nodes_in_db, (list, tuple)):
+            live_upper = {nid.upper() for nid in live_ids}
+            for entry in nodes_in_db:
+                if isinstance(entry, dict):
+                    db_nid = entry.get('nodeDefId')
+                    if isinstance(db_nid, str):
+                        db_nid = db_nid.strip()
+                        if db_nid and db_nid != db_nid.upper() and db_nid.upper() in live_upper:
+                            live_ids.add(db_nid)
         return live_ids
 
     # Tier 2: Exact IDs from persisted DB nodes
     db_ids = {'SETUP'}
-    nodes_in_db = getattr(controller, 'nodes_in_db', None)
     if isinstance(nodes_in_db, (list, tuple)):
         for entry in nodes_in_db:
             if isinstance(entry, dict):
                 nid = entry.get('nodeDefId')
                 if isinstance(nid, str) and nid.strip():
-                    db_ids.add(nid.strip().upper())
+                    db_ids.add(nid.strip())
 
     if len(db_ids) > 1:
         return db_ids
@@ -651,7 +722,17 @@ def get_dynamic_profile_nodedefs(include_variants=False, active_ids=None):
         sanitized.append(nd_copy)
 
     if active_ids is not None:
-        return [dict(nd) for nd in sanitized if nd.get('id') in active_ids]
+        by_exact = {nd.get('id'): nd for nd in sanitized}
+        by_upper = {(nd.get('id') or '').upper(): nd for nd in sanitized}
+        result = [dict(nd) for nd in sanitized if nd.get('id') in active_ids]
+        for req_id in sorted(active_ids):
+            if req_id not in by_exact:
+                canonical = by_upper.get(req_id.upper())
+                if canonical is not None:
+                    alias_nd = dict(canonical)
+                    alias_nd['id'] = req_id
+                    result.append(alias_nd)
+        return result
 
     if include_variants:
         return [dict(nd) for nd in sanitized]
@@ -731,7 +812,7 @@ def get_dynamic_profile_payload(
     if not has_garage_sensor:
         new_nodedefs = []
         for nd in nodedefs:
-            if nd.get('id') == 'YOGARAGE':
+            if (nd.get('id') or '').upper() == 'YOGARAGE':
                 nd_copy = dict(nd)
                 cmds = dict(nd.get('cmds', {}))
                 cmds['accepts'] = [dict(c) for c in cmds.get('accepts', []) if c.get('id') in ('TOGGLE', 'SET_TIME')]
@@ -831,6 +912,10 @@ def apply_profile_driver_names(node, node_id=None):
     target_id = node_id or getattr(node, 'id', None)
     if not target_id or not hasattr(node, 'drivers') or not node.drivers:
         return
+    resolved_id = resolve_legacy_db_nodedef_id(node, target_id)
+    if resolved_id != target_id:
+        node.id = resolved_id
+    lookup_id = target_id.upper()
     # Ensure instance-level drivers list does not mutate class attribute across instances
     node.drivers = [dict(d) for d in node.drivers]
     names = get_profile_driver_names()
@@ -856,10 +941,10 @@ def apply_profile_driver_names(node, node_id=None):
         driver_id = d.get('driver')
         if not driver_id:
             continue
-        if (target_id, driver_id) in names:
-            d['name'] = names[(target_id, driver_id)]
-        elif target_id in VARIANT_TO_BASE_NODEDEF and (VARIANT_TO_BASE_NODEDEF[target_id], driver_id) in names:
-            d['name'] = names[(VARIANT_TO_BASE_NODEDEF[target_id], driver_id)]
+        if (lookup_id, driver_id) in names:
+            d['name'] = names[(lookup_id, driver_id)]
+        elif lookup_id in VARIANT_TO_BASE_NODEDEF and (VARIANT_TO_BASE_NODEDEF[lookup_id], driver_id) in names:
+            d['name'] = names[(VARIANT_TO_BASE_NODEDEF[lookup_id], driver_id)]
         elif driver_id in DRIVER_FALLBACK_LABELS and 'name' not in d:
             d['name'] = DRIVER_FALLBACK_LABELS[driver_id]
 

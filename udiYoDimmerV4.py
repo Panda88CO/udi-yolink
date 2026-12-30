@@ -25,6 +25,7 @@ import time
 
 from yolinkDimmerV3 import YoLinkDim
 from udiYoSchedule import udiYoSchedule
+from udiYolinkLib import extract_command_value
 
 class udiYoDimmer(udi_interface.Node):
     from udiYolinkLib import my_setDriver, start_done, configDoneHandler,  save_cmd_struct, retrieve_cmd_struct, prep_schedule, activate_schedule, update_schedule_data, node_queue, wait_for_node_done, checkNameSync, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online
@@ -441,7 +442,15 @@ class udiYoDimmer(udi_interface.Node):
         dimmer = self._get_dimmer('switchControl')
         if dimmer is None:
             return
-        ctrl = command.get('value')   
+        raw = extract_command_value(command, ('SWCTRL',))
+        if raw is None:
+            logging.warning(f'udiYoDimmer switchControl missing value in command: {command}')
+            return
+        try:
+            ctrl = int(raw)
+        except (ValueError, TypeError):
+            logging.warning(f'udiYoDimmer switchControl invalid value {raw!r} in command: {command}')
+            return
         logging.debug('switchControl : {}'.format(ctrl))
         if ctrl == 1:
             dimmer.setState('ON')

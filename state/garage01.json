@@ -1,0 +1,13 @@
+{
+  "address": "garage01",
+  "drivers": {},
+  "node_id": "YOGARAGE",
+  "params": {
+    "travel_time": 45
+  },
+  "schema_version": 1,
+  "state": {
+    "door_state": 1
+  },
+  "updated_at": 1798270870
+}

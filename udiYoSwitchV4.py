@@ -23,6 +23,7 @@ import threading
 from yolinkSwitchV3 import YoLinkSwitch
 from udiYoSmartRemoterV4 import udiRemoteKey
 from udiYoSchedule import udiYoSchedule
+from udiYolinkLib import extract_command_value
 
 class udiYoSwitch(udi_interface.Node):
     from udiYolinkLib import my_setDriver, start_done, configDoneHandler,  prep_schedule, state2ISY, bool2ISY, activate_schedule, update_schedule_data, node_queue, wait_for_node_done, mask2key, checkNameSync, apply_profile_driver_names, set_offline_notice, clear_offline_notice, wait_for_device_online
@@ -457,7 +458,15 @@ class udiYoSwitch(udi_interface.Node):
         switch = self._get_switch('switchControl')
         if switch is None:
             return
-        ctrl = int(command.get('value'))     
+        raw = extract_command_value(command, ('SWCTRL',))
+        if raw is None:
+            logging.warning(f'udiYoSwitch switchControl missing value in command: {command}')
+            return
+        try:
+            ctrl = int(raw)
+        except (ValueError, TypeError):
+            logging.warning(f'udiYoSwitch switchControl invalid value {raw!r} in command: {command}')
+            return
         if ctrl == 1:
             switch.setState('ON')
             #self.my_setDriver('GV0',1 )

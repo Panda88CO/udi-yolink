@@ -1,0 +1,16 @@
+{
+  "address": "dim_led",
+  "drivers": {
+    "GV9": {
+      "uom": 25,
+      "value": 1
+    }
+  },
+  "node_id": "YODIMMER",
+  "params": {
+    "led_status": 1
+  },
+  "schema_version": 1,
+  "state": {},
+  "updated_at": 1798270870
+}

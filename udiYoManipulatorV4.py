@@ -20,6 +20,7 @@ import threading
 import time
 from yolinkManipulatorV3 import YoLinkManipulator
 from udiYoSchedule import udiYoSchedule
+from udiYolinkLib import extract_command_value
 
 
 
@@ -290,7 +291,15 @@ class udiYoManipulator(udi_interface.Node):
         manipulator = self._get_manipulator('manipuControl')
         if manipulator is None:
             return
-        state = int(command.get('value'))
+        raw = extract_command_value(command, ('MANCTRL',))
+        if raw is None:
+            logging.warning(f'Manipulator manipuControl missing value in command: {command}')
+            return
+        try:
+            state = int(raw)
+        except (ValueError, TypeError):
+            logging.warning(f'Manipulator manipuControl invalid value {raw!r} in command: {command}')
+            return
         if state == 1:
             manipulator.setState('open')
         elif state == 0:
@@ -348,9 +357,24 @@ class udiYoManipulator(udi_interface.Node):
         manipulator = self._get_manipulator('program_delays')
         if manipulator is None:
             return
-        query = command.get("query")
-        self.onDelay = int(query.get("ondelay.uom44"))
-        self.offDelay = int(query.get("offdelay.uom44"))
+        on_raw = extract_command_value(command, ('ondelay',), allow_single_fallback=False)
+        off_raw = extract_command_value(command, ('offdelay',), allow_single_fallback=False)
+        if (on_raw is None or off_raw is None) and isinstance(command, dict):
+            query = command.get("query")
+            if isinstance(query, dict):
+                if on_raw is None:
+                    on_raw = query.get("ondelay.uom44")
+                if off_raw is None:
+                    off_raw = query.get("offdelay.uom44")
+        if on_raw is None or off_raw is None:
+            logging.warning(f'Manipulator program_delays missing delay parameters in command: {command}')
+            return
+        try:
+            self.onDelay = int(on_raw)
+            self.offDelay = int(off_raw)
+        except (ValueError, TypeError):
+            logging.warning(f'Manipulator program_delays invalid delay values ({on_raw!r}, {off_raw!r})')
+            return
         self.my_setDriver('GV1', self.onDelay * 60)
         self.my_setDriver('GV2', self.offDelay * 60 )
         manipulator.setDelayList([{'on':self.onDelay, 'off':self.offDelay}]) 

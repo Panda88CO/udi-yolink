@@ -370,6 +370,36 @@ def retrieve_cmd_struct(self):
     return(temp_struct)
 
 
+def extract_command_value(command, param_keys=None, allow_single_fallback=True):
+    """Extract a single command parameter value from command['value'] or command['query'].
+
+    Supports PG3x dynamic JSON profile named single-parameter commands where IoX sends
+    the value inside command['query'] (e.g. {'MANCTRL.uom25': '1'} or {'MANCTRL': '1'})
+    and leaves command['value'] as None. Returns None if no value is found.
+    """
+    if not isinstance(command, dict):
+        return None
+    val = command.get('value')
+    if val is not None:
+        return val
+    query = command.get('query')
+    if not isinstance(query, dict) or not query:
+        return None
+    if param_keys:
+        keys_l = [str(k).lower() for k in param_keys]
+        for target in keys_l:
+            for k, v in query.items():
+                if not isinstance(k, str):
+                    continue
+                k_l = k.lower()
+                if k_l == target or k_l.startswith(target + '.uom'):
+                    if v is not None:
+                        return v
+    if allow_single_fallback and len(query) == 1:
+        return next(iter(query.values()))
+    return None
+
+
 def node_queue(self, data):
     if not isinstance(data, dict):
         return
@@ -378,7 +408,10 @@ def node_queue(self, data):
     if address != getattr(self, 'address', None):
         return
 
-    logging.debug('node_queue - {}'.format(data))
+    if 'error' in data:
+        logging.warning('node_queue - addNode error for %s: %s', address, data.get('error'))
+    else:
+        logging.debug('node_queue - {}'.format(data))
     self.n_queue.append(address)
 
 def wait_for_node_done(self, timeout=5.0):
