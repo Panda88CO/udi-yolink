@@ -1,4 +1,4 @@
-# udi-yolink (v1.8.93)
+# udi-yolink (v1.8.94)
 Support for YoLink devices in Universal Devices Polyglot (PG3 / PG3x).
 
 ## Supported YoLink Devices

@@ -23,6 +23,7 @@ import threading
 from yolinkSwitchV3 import YoLinkSwitch
 from udiYoSmartRemoterV4 import udiRemoteKey
 from udiYoSchedule import udiYoSchedule
+from udiYolinkLib import extract_command_param
 
 class udiYoSwitch(udi_interface.Node):
     from udiYolinkLib import (
@@ -759,7 +760,15 @@ class udiYoSwitch(udi_interface.Node):
         switch = self._get_switch('switchControl')
         if switch is None:
             return
-        ctrl = int(command.get('value'))     
+        raw = extract_command_param(command, ('SWCTRL',))
+        if raw is None:
+            logging.warning(f'udiYoSwitch switchControl missing value in command: {command}')
+            return
+        try:
+            ctrl = int(raw)
+        except (ValueError, TypeError):
+            logging.warning(f'udiYoSwitch switchControl invalid value {raw!r} in command: {command}')
+            return
         if ctrl == 1:
             switch.setState('ON')
             self.last_state = 'on'

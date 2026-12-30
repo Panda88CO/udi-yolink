@@ -1060,6 +1060,148 @@ class TestProfileSchemaAndValidation(unittest.TestCase):
             self.assertLess(wire_bytes, 32768, f"Dynamic profile chunk {wire_bytes} exceeds 32KB limit")
 
 
+class TestLegacyCasePreservationAndAliases(unittest.TestCase):
+    """Tests for preserving legacy lowercase nodeDefIds on primary nodes with children."""
+
+    def _sample_db(self):
+        return [
+            {'address': '8b4c010006ad4f', 'nodeDefId': 'yomanipu', 'primaryNode': '8b4c010006ad4f'},
+            {'address': '010006ad4f_sch', 'nodeDefId': 'YOSCHEDULE', 'primaryNode': '8b4c010006ad4f'},
+            {'address': '8b4c01000b514b', 'nodeDefId': 'yooutlet', 'primaryNode': '8b4c01000b514b'},
+            {'address': '01000b514b_sch', 'nodeDefId': 'YOSCHEDULE', 'primaryNode': '8b4c01000b514b'},
+            {'address': '8b4c010009e7c2', 'nodeDefId': 'yooutletPwr', 'primaryNode': '8b4c010009e7c2'},
+            {'address': '010009e7c2_sch', 'nodeDefId': 'YOSCHEDULE', 'primaryNode': '8b4c010009e7c2'},
+            {'address': '8b4c01000b3903', 'nodeDefId': 'yosmremoteF', 'primaryNode': '8b4c01000b3903'},
+            {'address': '01000b3903key0', 'nodeDefId': 'SMREMOTEKEYSINGLE', 'primaryNode': '8b4c01000b3903'},
+            {'address': '8b4c020007503c', 'nodeDefId': 'yoleaksensF', 'primaryNode': '8b4c020007503c'},
+        ]
+
+    def _make_node(self, addr, nid, db_nodes, cached=True):
+        node = MagicMock()
+        node.address = addr
+        node.id = nid
+        node.temp_unit = 1
+        node.water_unit = 0
+        node.drivers = [
+            {'driver': 'ST', 'value': 0, 'uom': 25},
+            {'driver': 'GV0', 'value': 0, 'uom': 25},
+            {'driver': 'BATLVL', 'value': 0, 'uom': 25},
+        ]
+        poly = MagicMock()
+        if cached:
+            poly._yolink_nodes_in_db = db_nodes
+        else:
+            poly._yolink_nodes_in_db = None
+            poly.getNodesFromDb.return_value = db_nodes
+        node.poly = poly
+        return node
+
+    def test_preserves_legacy_id_for_primary_nodes_with_children(self):
+        db_nodes = self._sample_db()
+        cases = [
+            ('8b4c010006ad4f', 'YOMANIPU', 'yomanipu', 'Manipulator State'),
+            ('8b4c01000b514b', 'YOOUTLET', 'yooutlet', 'Outlet State'),
+            ('8b4c010009e7c2', 'YOOUTLETPWR', 'yooutletPwr', 'Outlet State'),
+            ('8b4c01000b3903', 'YOSMREMOTEF', 'yosmremoteF', 'Remote Type'),
+        ]
+        for addr, canonical, expected_legacy, expected_st_name in cases:
+            with self.subTest(addr=addr):
+                node = self._make_node(addr, canonical, db_nodes)
+                resolved = udiDynamicProfile.resolve_legacy_db_nodedef_id(node, canonical)
+                self.assertEqual(resolved, expected_legacy)
+
+                udiDynamicProfile.apply_profile_driver_names(node, canonical)
+                self.assertEqual(node.id, expected_legacy)
+                st_driver = next(d for d in node.drivers if d['driver'] == 'ST')
+                self.assertEqual(st_driver.get('name'), expected_st_name)
+
+    def test_childless_and_new_nodes_keep_canonical_uppercase_id(self):
+        db_nodes = self._sample_db()
+        childless = self._make_node('8b4c020007503c', 'YOLEAKSENSF', db_nodes)
+        udiDynamicProfile.apply_profile_driver_names(childless, 'YOLEAKSENSF')
+        self.assertEqual(childless.id, 'YOLEAKSENSF')
+
+        brand_new = self._make_node('8b4c0999999999', 'YOMANIPU', db_nodes)
+        udiDynamicProfile.apply_profile_driver_names(brand_new, 'YOMANIPU')
+        self.assertEqual(brand_new.id, 'YOMANIPU')
+
+    def test_magicmock_getNodesFromDb_is_ignored(self):
+        node = MagicMock()
+        node.address = '8b4c010006ad4f'
+        node.id = 'YOMANIPU'
+        node.poly = MagicMock()
+        node.poly._yolink_nodes_in_db = None
+        # getNodesFromDb returns a MagicMock (not a list/tuple)
+        self.assertEqual(
+            udiDynamicProfile.resolve_legacy_db_nodedef_id(node, 'YOMANIPU'),
+            'YOMANIPU',
+        )
+
+    def test_active_profile_emits_exact_case_legacy_nodedefs_and_editors(self):
+        controller = MagicMock()
+        controller.temp_unit = 1
+        controller.water_unit = 0
+        controller.yoAccess.TtsMessages = None
+        controller.nodes_in_db = self._sample_db()
+        live = {}
+        for addr, nid in [
+            ('setup', 'SETUP'),
+            ('8b4c010006ad4f', 'yomanipu'),
+            ('8b4c01000b514b', 'yooutlet'),
+            ('8b4c010009e7c2', 'yooutletPwr'),
+            ('8b4c01000b3903', 'yosmremoteF'),
+        ]:
+            n = MagicMock()
+            n.id = nid
+            live[addr] = n
+        controller.poly.getNodes.return_value = live
+        controller.yolink_nodes = None
+
+        active_ids = udiDynamicProfile.get_active_nodedef_ids(controller)
+        self.assertTrue({'SETUP', 'yomanipu', 'yooutlet', 'yooutletPwr', 'yosmremoteF'}.issubset(active_ids))
+
+        payload = udiDynamicProfile.get_dynamic_profile_payload(controller=controller, active_only=True)
+        nd_by_id = {nd['id']: nd for nd in payload['nodedefs']}
+        ed_ids = {ed['id'] for ed in payload['editors']}
+
+        for expected in ('yomanipu', 'yooutlet', 'yooutletPwr', 'yosmremoteF'):
+            self.assertIn(expected, nd_by_id)
+
+        ym = nd_by_id['yomanipu']
+        props = {p['id']: p['editor'] for p in ym['properties']}
+        self.assertEqual(props.get('ST'), 'MANSTATE')
+        self.assertIn('GV0', props)
+        self.assertIn('BATLVL', props)
+        accepts = {c['id'] for c in ym['cmds']['accepts']}
+        self.assertTrue({'MOPEN', 'MCLOSE', 'MANCTRL', 'DELAYCTRL'}.issubset(accepts))
+        for needed_ed in ('MANSTATE', 'MANCTRL', 'SWSTATE', 'SWCTRL'):
+            self.assertIn(needed_ed, ed_ids)
+
+    def test_belt_and_suspenders_emits_both_uppercase_and_legacy_db_id(self):
+        controller = MagicMock()
+        controller.temp_unit = 1
+        controller.water_unit = 0
+        controller.yoAccess.TtsMessages = None
+        controller.nodes_in_db = [
+            {'address': '8b4c010006ad4f', 'nodeDefId': 'yomanipu', 'primaryNode': '8b4c010006ad4f'},
+        ]
+        n_setup = MagicMock()
+        n_setup.id = 'SETUP'
+        n_man = MagicMock()
+        n_man.id = 'YOMANIPU'
+        controller.poly.getNodes.return_value = {'setup': n_setup, '8b4c010006ad4f': n_man}
+        controller.yolink_nodes = None
+
+        active_ids = udiDynamicProfile.get_active_nodedef_ids(controller)
+        self.assertIn('YOMANIPU', active_ids)
+        self.assertIn('yomanipu', active_ids)
+
+        payload = udiDynamicProfile.get_dynamic_profile_payload(controller=controller, active_only=True)
+        nd_ids = {nd['id'] for nd in payload['nodedefs']}
+        self.assertIn('YOMANIPU', nd_ids)
+        self.assertIn('yomanipu', nd_ids)
+
+
 if __name__ == '__main__':
     unittest.main()
 

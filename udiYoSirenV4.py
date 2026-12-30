@@ -19,6 +19,7 @@ import threading
 #import sys
 import time
 from yolinkSirenV3 import YoLinkSiren
+from udiYolinkLib import extract_command_param
 
 
 class udiYoSiren(udi_interface.Node):
@@ -238,7 +239,15 @@ class udiYoSiren(udi_interface.Node):
         siren = self._get_siren('sirenControl')
         if siren is None:
             return
-        state = int(command.get('value'))
+        raw = extract_command_param(command, ('SIRENCTRL',))
+        if raw is None:
+            logging.warning(f'Siren sirenControl missing value in command: {command}')
+            return
+        try:
+            state = int(raw)
+        except (ValueError, TypeError):
+            logging.warning(f'Siren sirenControl invalid value {raw!r} in command: {command}')
+            return
         if state == 1:
             siren.setState('on')
             self.sirenState = 1

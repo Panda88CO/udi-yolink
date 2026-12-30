@@ -20,6 +20,7 @@ import threading
 #import sys
 import time
 from yolinkLockV3 import YoLinkLock
+from udiYolinkLib import extract_command_param
 
 
 
@@ -357,7 +358,15 @@ class udiYoLockV2(udi_interface.Node):
         lock = self._get_lock('lockControl')
         if lock is None:
             return
-        ctrl = int(command.get('value'))
+        raw = extract_command_param(command, ('LOCK', 'LOCKCTRL'))
+        if raw is None:
+            logging.warning(f'udiYoLock lockControl missing value in command: {command}')
+            return
+        try:
+            ctrl = int(raw)
+        except (ValueError, TypeError):
+            logging.warning(f'udiYoLock lockControl invalid value {raw!r} in command: {command}')
+            return
         logging.info('udiYoLock lockControl - {}'.format(ctrl))
         if ctrl == 1:
             lock.setState('LOCK')
@@ -682,9 +691,16 @@ class udiYoLock(udi_interface.Node):
         lock = self._get_lock('lockControl')
         if lock is None:
             return
-        ctrl = int(command.get('value'))   
+        raw = extract_command_param(command, ('LOCK', 'LOCKCTRL'))
+        if raw is None:
+            logging.warning(f'udiYoLock lockControl missing value in command: {command}')
+            return
+        try:
+            ctrl = int(raw)
+        except (ValueError, TypeError):
+            logging.warning(f'udiYoLock lockControl invalid value {raw!r} in command: {command}')
+            return
         logging.info('udiYoLock switchControl - {}'.format(ctrl))
-        ctrl = int(command.get('value'))     
         if ctrl == 1:
             lock.setState('LOCK')
             self.last_state = 'locked'

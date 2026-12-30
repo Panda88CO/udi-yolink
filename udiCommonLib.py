@@ -3,7 +3,7 @@
 Yolink Control Main Node  program 
 MIT License
 """
-version = '1.8.93'
+version = '1.8.94'
 import sys
 import re
 import time
@@ -364,7 +364,10 @@ def addNodes (self, deviceList) -> list:
     # addNodes has finished. Build previously-known addresses first to reduce
     # transient "node address ... does not exist" races.
     existing_addresses = set()
-    for db_node in getattr(self, 'nodes_in_db', []) or []:
+    nodes_in_db = getattr(self, 'nodes_in_db', None)
+    if isinstance(nodes_in_db, (list, tuple)) and getattr(self, 'poly', None) is not None:
+        self.poly._yolink_nodes_in_db = nodes_in_db
+    for db_node in nodes_in_db or []:
         try:
             addr = db_node.get('address')
             if isinstance(addr, str) and addr:
